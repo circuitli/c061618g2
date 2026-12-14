@@ -26,8 +26,8 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
     # Grant explicit API permission to read actions history and list artifacts
-    #permissions:
-      #actions: read
+    permissions:
+      actions: read
       #contents: read
     steps:
       - name: Checkout Repository
@@ -65,7 +65,7 @@ jobs:
             echo "Successfully loaded precompiled macros."
           else
             echo "No macros directory found."
-            exit -1
+            exit 1
             #echo "No precompiled macros found or run doesn't exist yet. Creating empty layout placeholder."
             # Touch a dummy file so the build flow downstream doesn't stall on a completely empty folder
             #touch macros/.placeholder
@@ -98,7 +98,7 @@ jobs:
             echo "Successfully loaded GDS."
           else
             echo "No gds_drop directory found."
-            exit -1
+            exit 1
             #echo "No precompiled macros found or run doesn't exist yet. Creating empty layout placeholder."
             # Touch a dummy file so the build flow downstream doesn't stall on a completely empty folder
             #touch macros/.placeholder
@@ -140,7 +140,8 @@ jobs:
 
       # Native download step: extracts the 'runs/' directory tree perfectly intact
       - name: Download GDS Netlist Artifacts
-        uses: actions/download-artifact@v4
+        if: false()
+        uses: actions/download-artifact@v8
         with:
           # Explicitly use the global workspace variable to anchor the directory path
           path: ${{ github.workspace }}/gds_drop/

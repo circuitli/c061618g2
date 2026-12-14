@@ -36,10 +36,13 @@ OPENLANE_CONTAINER := docker run --rm \
   -e PDK_ROOT="$(PDK_ROOT)" \
   -e PDK="$(PDK_TARGET)" \
   -w /work \
-  ghcr.io/librelane/librelane:3.0.5 \
+  ghcr.io/librelane/librelane:3.0.18 \
   python3 -m librelane
 
 .PHONY: all clean ensure
+
+# Default target: harden all discovered macros
+all: $(MACRO_NAMES)
 
 # Main Entry Point: Runs the entire macro set simultaneously in one container
 $(MACRO_NAMES):
@@ -76,25 +79,25 @@ $(MACRO_NAMES):
 		exit $$container_status; \
 	fi; \
 	\
-	echo "📦 Extracting and organizing abstract views..."; \
-	for macro in $(MACRO_NAMES); do \
-		RAW_LEF=$$(find $(BUILD_DIR)/$$macro/runs/ -type f -name "*.lef" -print -quit); \
-		RAW_LIB=$$(find $(BUILD_DIR)/$$macro/runs/ -type f -name "*.lib" -print -quit); \
-		RAW_GDS=$$(find $(BUILD_DIR)/$$macro/runs/ -type f -name "*.gds" -print -quit); \
-		RAW_NL=$$(find $(BUILD_DIR)/$$macro/runs/ -type f -name "*.nl.v" -print -quit); \
-		RAW_PNL=$$(find $(BUILD_DIR)/$$macro/runs/ -type f -name "*.pnl.v" -print -quit); \
-		RAW_SPEF=$$(find $(BUILD_DIR)/$$macro/runs/ -type f -name "*.spef" -print -quit); \
-		\
-		mkdir -p "$(OUTPUT_DIR)/lef" "$(OUTPUT_DIR)/lib" "$(OUTPUT_DIR)/gds" "$(OUTPUT_DIR)/nl" "$(OUTPUT_DIR)/pnl" "$(OUTPUT_DIR)/spef"; \
-		\
-		if [ -n "$$RAW_LEF" ] ; then cp "$$RAW_LEF"  "$(OUTPUT_DIR)/lef"; fi; \
-		if [ -n "$$RAW_LIB"  ]; then cp "$$RAW_LIB"  "$(OUTPUT_DIR)/lib/$$macro.lib"; fi; \
-		if [ -n "$$RAW_GDS"  ]; then cp "$$RAW_GDS"  "$(OUTPUT_DIR)/gds/$$macro.gds"; fi; \
-		if [ -n "$$RAW_NL"   ]; then cp "$$RAW_NL"   "$(OUTPUT_DIR)/nl"; fi; \
-		if [ -n "$$RAW_PNL"  ]; then cp "$$RAW_PNL"  "$(OUTPUT_DIR)/pnl"; fi; \
-		if [ -n "$$RAW_SPEF" ]; then cp "$$RAW_SPEF" "$(OUTPUT_DIR)/spef"; fi; \
-	done; \
-	echo "✅ Successfully delivered all abstract macro views to: $(OUTPUT_DIR)"
+	echo "📦 Extracting abstract views for macro: $@"; \
+	mkdir -p "$$(OUTPUT_DIR)/lef" "$$(OUTPUT_DIR)/lib" "$$(OUTPUT_DIR)/gds" "$$(OUTPUT_DIR)/nl" "$$(OUTPUT_DIR)/pnl" "$$(OUTPUT_DIR)/spef"; \
+	\
+	RAW_LEF=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.lef" -print -quit); \
+	RAW_LIB=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.lib" -print -quit); \
+	RAW_GDS=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.gds" -print -quit); \
+	RAW_NL=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.nl.v" -print -quit); \
+	RAW_PNL=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.pnl.v" -print -quit); \
+	RAW_SPEF=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.spef" -print -quit); \
+	\
+	if [ -n "$$RAW_LEF" ] ; then cp "$$RAW_LEF"  "$(OUTPUT_DIR)/lef"; fi; \
+	if [ -n "$$RAW_LIB"  ]; then cp "$$RAW_LIB"  "$(OUTPUT_DIR)/lib/$@.lib"; fi; \
+	if [ -n "$$RAW_GDS"  ]; then cp "$$RAW_GDS"  "$(OUTPUT_DIR)/gds/$@.gds"; fi; \
+	if [ -n "$$RAW_NL"   ]; then cp "$$RAW_NL"   "$(OUTPUT_DIR)/nl"; fi; \
+	if [ -n "$$RAW_PNL"  ]; then cp "$$RAW_PNL"  "$(OUTPUT_DIR)/pnl"; fi; \
+	if [ -n "$$RAW_SPEF" ]; then cp "$$RAW_SPEF" "$(OUTPUT_DIR)/spef"; fi; \
+	\
+	echo "✅ Successfully delivered abstract views for [$$@] to: $$(OUTPUT_DIR)"
+
 
 # Clean environment workspace pass
 clean:
