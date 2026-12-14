@@ -140,7 +140,7 @@ jobs:
 
       # Native download step: extracts the 'runs/' directory tree perfectly intact
       - name: Download GDS Netlist Artifacts
-        if: false()
+        if: false
         uses: actions/download-artifact@v8
         with:
           # Explicitly use the global workspace variable to anchor the directory path
