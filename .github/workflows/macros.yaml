@@ -24,7 +24,7 @@ jobs:
   # STEP 1: Independent job to build your macro abstracts
   macros:
     #if: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
@@ -39,7 +39,7 @@ jobs:
           clean: true 
 
       - name: Advance submodules to remote tracking branch
-        run: git submodule update --remote --recursive
+        run: git submodule update --recursive
 
        # Step 3: Query the workspace filesystem to verify if the Makefile exists
       - name: Check for Makefile presence
@@ -130,7 +130,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 💾 Upload Macro Abstract Views for Top-Level Assembly
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: precompiled-macros
           path: macros/

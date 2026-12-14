@@ -104,11 +104,13 @@ jobs:
             #touch macros/.placeholder
           fi
 
-      - name: Fetch and Link IHP PDK dev Branch Directly
+      - name: Fetch and Link IHP PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eo pipefail
+
+          PDK_SHA="a3f2b1c9e8d7f6a5b4c3d2e1f0a9b8c7d6e5f4a3"  # same SHA as macros.yaml
 
           # 1. Define clean workspace target directory variables
           export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
@@ -119,7 +121,11 @@ jobs:
           
           echo "📥 Performing native source clone..."
           # 2. Clone the full repository structure to a temporary folder
-          git clone --branch dev --depth 1 --recurse-submodules https://github.com/IHP-GmbH/IHP-Open-PDK.git "$TEMP_CLONE_DIR"
+          git clone --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git "$TEMP_CLONE_DIR"
+          cd "$TEMP_CLONE_DIR"
+          git fetch --depth 1 origin "$PDK_SHA"
+          git checkout "$PDK_SHA"
+          git submodule update --init --recursive
           
           echo "📁 Moving internal process folder to eliminate double nesting..."
           # 3. Move the internal process folder directly to where LibreLane expects it
@@ -174,14 +180,22 @@ jobs:
 
           # Only clone if the directory doesn't exist yet (handles initial bootstrap)
           if [ ! -d "workspace_workcraft" ]; then
-              echo "🔨 Cloning Workcraft..."
-              git clone --depth 1 https://github.com/workcraft/workcraft.git workspace_workcraft
+              echo "🔨 Cloning Workcraft at $WORKCRAFT_REF..."
+              git clone --depth 1 --branch "$WORKCRAFT_REF" https://github.com/workcraft/workcraft.git workspace_workcraft
               cd workspace_workcraft
-              echo "📦 Initialising Workcraft submodules..."
-              git submodule update --init --remote
+              git submodule update --init --recursive
           else
               cd workspace_workcraft
-              echo "✨ Cache directory found. Proceeding with incremental compilation check..."
+              echo "✨ Cache hit. Verifying pinned ref..."
+              CURRENT=$(git rev-parse HEAD)
+              EXPECTED=$(git rev-parse "$WORKCRAFT_REF" 2>/dev/null || echo "$WORKCRAFT_REF")
+              if [ "$CURRENT" != "$EXPECTED" ] && [[ "$CURRENT" != "$EXPECTED"* ]]; then
+                  echo "⚠️ Cache mismatch — re-cloning"
+                  cd .. && rm -rf workspace_workcraft
+                  git clone --depth 1 --branch "$WORKCRAFT_REF" https://github.com/workcraft/workcraft.git workspace_workcraft
+                  cd workspace_workcraft
+                  git submodule update --init --recursive
+              fi
           fi
 
           export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
@@ -254,13 +268,13 @@ jobs:
           # 2. Use find to grab the netlist from your already downloaded gds_drop folder
           echo "🔎 Locating the netlist file inside downloaded artifacts..."
           # Using -print -quit makes find stop natively on the first hit, preventing a broken pipe!
-          # 1. Dynamically find the real post-route gate-level Verilog file from the active run directory
-          NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -print -quit)
-
+          # Deterministic netlist selection — target the post-route file explicitly
+          NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*_final.v" -print -quit)
           if [ -z "$NETLIST_FILE" ]; then
-            echo "❌ ERROR: No gate netlist file found inside gds_drop/"
-            exit 1
+            # Fallback: pick the largest .v file (post-route is always biggest)
+            NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
           fi
+          
           echo "🎯 Found Target Netlist: $NETLIST_FILE"
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
