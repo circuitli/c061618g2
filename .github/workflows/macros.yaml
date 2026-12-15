@@ -20,6 +20,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Single source of truth — MUST match test.yaml / workcraft.yaml / sby.yaml
+  # and MUST be a SHA that exists in ciel-releases (from `ciel ls-remote`).
+  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
+  # Match the LibreLane bundled inside tt-gds-action@ttihp26b.
+  # Confirm with: git show ttihp26b:action.yml | grep LIBRELANE_VERSION
+  LIBRELANE_VERSION: "3.0.18"
+
 jobs:
   # STEP 1: Independent job to build your macro abstracts
   macros:
@@ -51,43 +59,38 @@ jobs:
             echo "exists=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Fetch and Link IHP PDK dev Branch Directly
+      - name: Install and Run PDK Downloader (ciel, pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eo pipefail
 
-          # 1. Define clean workspace target directory variables
-          export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
-          export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
-          
-          rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
-          mkdir -p "$TARGET_PDK_DIR"
-          
-          echo "📥 Performing native source clone..."
-          # 2. Clone the full repository structure to a temporary folder
-          git clone --branch dev --depth 1 --recurse-submodules https://github.com/IHP-GmbH/IHP-Open-PDK.git "$TEMP_CLONE_DIR"
-          
-          echo "📁 Moving internal process folder to eliminate double nesting..."
-          # 3. Move the internal process folder directly to where LibreLane expects it
-          # This extracts 'ihp-pdk_repo/ihp-sg13g2' straight to 'pdk/ihp-sg13g2'
-          mv "$TEMP_CLONE_DIR/ihp-sg13g2" "$TARGET_PDK_DIR/"
-          
-          # 4. Clean up the empty temporary download directory
-          rm -rf "$TEMP_CLONE_DIR"
-          
-          # 5. Export environment tracking configurations
-          echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
-          echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
+          # 1. Install ciel (the open-source IHP PDK version manager)
+          python3 -m pip install ciel==2.6.1
 
+          # 2. Pull the manifest-pinned PDK (same SHA as every other workflow)
+          python3 -m ciel enable --pdk-family ihp-sg13g2 "$PDK_SHA"
+
+          # 3. Create the flat path layout expected by LibreLane / the Makefile
+          mkdir -p /home/runner/pdk
+
+          # 4. Locate where ciel placed the versioned dir and symlink it
+          CIEL_DIR=$(find /home/runner/ -type d -name "ihp-sg13g2" -path "*/versions/*" | head -n 1)
+          ln -s "$CIEL_DIR" /home/runner/pdk/ihp-sg13g2
+
+          # 5. Export environment tracking configurations
+          echo "PDK_ROOT=/home/runner/pdk" >> $GITHUB_ENV
+          echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
 
       # Hardens the macros sub-config natively
       - name: 🔨 Compile Internal Hard Macros Natively
         if: steps.check_makefile.outputs.exists == 'true'
         shell: bash
         env:
-          PDK_ROOT: ${{ github.workspace }}/pdk
+          PDK_ROOT: /home/runner/pdk
+          PDK: ihp-sg13g2
           PDK_TARGET: ihp-sg13g2
+          LIBRELANE_VERSION: ${{ env.LIBRELANE_VERSION }}
         run: |
           set -eo pipefail
           echo "🚀 Native macro hardening..."
@@ -98,14 +101,14 @@ jobs:
           make_exit_code=$?
           set -e
           make ensure
-        
+
           echo "🔍 Evaluating tool execution status... (Code: $make_exit_code)"
-        
+
           if [ $make_exit_code -ne 0 ]; then
             echo "❌ ERROR: The hardening step returned a non-zero exit status!"
             exit $make_exit_code
           fi
-        
+
           echo "🎉 Macro compilation passed validation checks completely!"
 
       - name: Print LVS Log Directly to Terminal
