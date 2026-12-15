@@ -21,6 +21,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  WORKCRAFT_REF: "d470839"
+
 jobs:
   workcraft:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
@@ -188,10 +191,9 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
             ${{ github.workspace }}/workspace_workcraft
-          # The cache key is bound to the latest commit hash of Workcraft master branch
-          key: workcraft-build-${{ github.sha }}
+          key: workcraft-build-${{ env.WORKCRAFT_REF }}-${{ hashFiles('workspace_workcraft/**/*.gradle*') }}
           restore-keys: |
-            workcraft-build-
+            workcraft-build-${{ env.WORKCRAFT_REF }}-
 
       - name: Compile Workcraft From Source
         working-directory: ${{ github.workspace }}
