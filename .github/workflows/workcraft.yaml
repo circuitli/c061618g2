@@ -278,7 +278,11 @@ jobs:
           # 4b. Strip the strength spec itself (same-line, robust to extra spaces)
           sed -i -E 's/\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01])[[:space:]]*\([^)]*\)/\1/g' "$DST"
 
-          # 5. Sanity gate
+          # 5. Diagnostic: show any remaining bare '(' after a keyword (catch-all)
+          echo "=== Remaining suspicious lines (keyword followed by '(') ==="
+          grep -nE '\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01]|input|output|inout|reg)[[:space:]]*\(' "$DST" || echo "  (none)"
+
+          # 6. Sanity gate
           MODULES=$(grep -c '^module ' "$DST")
           echo "Clean module count: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
