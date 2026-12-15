@@ -260,7 +260,7 @@ jobs:
           DST="./sg13g2_stdcell_clean.v"
           cp "$SRC" "$DST"
 
-          # Pre-check: source should have hundreds of modules
+          # Pre-check
           SRC_MODULES=$(grep -c '^module ' "$DST")
           echo "Source module count: $SRC_MODULES"
           if [ "$SRC_MODULES" -lt 50 ]; then
@@ -268,24 +268,28 @@ jobs:
             exit 1
           fi
 
-          # Strip specify blocks — anchored to line start (with optional indent)
-          sed -i 's/^[[:space:]]*specify\b/  __SPECIFY_START__/' "$DST"
-          sed -i 's/^[[:space:]]*endspecify\b/  __SPECIFY_END__/' "$DST"
-          sed -i '/__SPECIFY_START__/,/__SPECIFY_END__/d' "$DST"
+          # Strip specify blocks (range-delete, handles indentation naturally)
+          sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
 
-          # Strip UDP primitive blocks — same anchoring
-          sed -i 's/^[[:space:]]*primitive\b/  __PRIM_START__/' "$DST"
-          sed -i 's/^[[:space:]]*endprimitive\b/  __PRIM_END__/' "$DST"
-          sed -i '/__PRIM_START__/,/__PRIM_END__/d' "$DST"
+          # Strip UDP primitive blocks
+          sed -i '/^[[:space:]]*primitive/,/^[[:space:]]*endprimitive/d' "$DST"
+
+          # Strip `ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING blocks if present
+          # (guards around specify blocks that confuse Yosys)
+          sed -i '/`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING/,/`endif/d' "$DST"
 
           # Sanity gate
           MODULES=$(grep -c '^module ' "$DST")
           echo "Clean module count: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
-            # Dump first 50 lines for diagnosis
             head -n 50 "$DST"
             exit 1
+          fi
+
+          # Verify no orphaned specify remnants
+          if grep -n '=>\|:-\|:\>' "$DST" | grep -v '^.*//' | head -5; then
+            echo "::warning::Potential specify remnants detected above (informational)"
           fi
 
       - name: Configure Gradle to use Maven Central Mirror
