@@ -275,7 +275,7 @@ jobs:
           sed -i -E 's/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)([[:space:]]*)\([^)]*\)/\1\2/g' "$DST"
 
           # 5. Sanity gate
-          MODULES=$(grep -c '^module ' "$$DST")
+          MODULES=$(grep -c '^module ' "$DST")
           echo "Clean module count: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
