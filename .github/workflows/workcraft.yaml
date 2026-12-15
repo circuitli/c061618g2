@@ -202,6 +202,7 @@ jobs:
           set -euo pipefail
 
           # Only clone if the directory doesn't exist yet (handles initial bootstrap)
+          git ls-remote https://github.com/workcraft/workcraft.git 
           if [ ! -d "workspace_workcraft" ]; then
               echo "🔨 Cloning Workcraft at $WORKCRAFT_REF..."
               git clone --depth 1 --branch "$WORKCRAFT_REF" https://github.com/workcraft/workcraft.git workspace_workcraft
