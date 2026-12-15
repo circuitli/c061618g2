@@ -256,17 +256,35 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
-          cp "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v" \
-             ./sg13g2_stdcell_clean.v
-          # Only strip constructs Yosys cannot parse as -lib:
-          sed -i '/specify/,/endspecify/d'    ./sg13g2_stdcell_clean.v
-          sed -i '/primitive/,/endprimitive/d' ./sg13g2_stdcell_clean.v
-          # Sanity gate: a healthy stdcell lib has hundreds of modules.
-          MODULES=$(grep -c '^module ' ./sg13g2_stdcell_clean.v)
-          echo "clean.v lines: $(wc -l < ./sg13g2_stdcell_clean.v)"
-          echo "module count: $MODULES"
+          SRC="$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v"
+          DST="./sg13g2_stdcell_clean.v"
+          cp "$SRC" "$DST"
+
+          # Pre-check: source should have hundreds of modules
+          SRC_MODULES=$(grep -c '^module ' "$DST")
+          echo "Source module count: $SRC_MODULES"
+          if [ "$SRC_MODULES" -lt 50 ]; then
+            echo "::error::Source stdcell lib already broken ($SRC_MODULES modules)."
+            exit 1
+          fi
+
+          # Strip specify blocks — anchored to line start (with optional indent)
+          sed -i 's/^[[:space:]]*specify\b/  __SPECIFY_START__/' "$DST"
+          sed -i 's/^[[:space:]]*endspecify\b/  __SPECIFY_END__/' "$DST"
+          sed -i '/__SPECIFY_START__/,/__SPECIFY_END__/d' "$DST"
+
+          # Strip UDP primitive blocks — same anchoring
+          sed -i 's/^[[:space:]]*primitive\b/  __PRIM_START__/' "$DST"
+          sed -i 's/^[[:space:]]*endprimitive\b/  __PRIM_END__/' "$DST"
+          sed -i '/__PRIM_START__/,/__PRIM_END__/d' "$DST"
+
+          # Sanity gate
+          MODULES=$(grep -c '^module ' "$DST")
+          echo "Clean module count: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
-            echo "::error::Stdcell lib collapsed to $MODULES modules — cleaning is over-aggressive."
+            echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
+            # Dump first 50 lines for diagnosis
+            head -n 50 "$DST"
             exit 1
           fi
 
@@ -307,7 +325,6 @@ jobs:
           fi
 
           echo "clean.v lines: $(wc -l < $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v)"
-          echo "module count: $(grep -c '^module ' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
           echo "ifdef guards: $(grep -c '\`ifdef' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
 
           echo "🧹 Normalizing netlist via Yosys..."
