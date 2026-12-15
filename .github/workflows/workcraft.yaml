@@ -266,6 +266,10 @@ jobs:
           # 5. Strip drive strengths from gate primitive instances
           sed -i -E 's/\b(bufif[01]|notif[01]|tranif[01]|rtranif[01]|pullup|pulldown|buf|not|and|nand|or|nor|xor|xnor)[[:space:]]*\([^)]*\)[[:space:]]*\(/ \1(/g' "$DST"
 
+          # 5b. Strip drive strengths from UDP instances too (any identifier
+          #     followed by a strength pair, e.g. ihp_dff_r (strong1, strong0))
+          sed -i -E 's/^([[:space:]]*[A-Za-z_][A-Za-z0-9_$]*)[[:space:]]*\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)/\1/' "$DST"
+
           # --- TEMP DIAGNOSTIC (remove once gate is green) ---
           echo "=== primitive decl positions in SOURCE ==="
           grep -nE '^[[:space:]]*primitive\b' "$SRC" || true
