@@ -260,23 +260,19 @@ jobs:
           DST="./sg13g2_stdcell_clean.v"
           cp "$SRC" "$DST"
 
-          # Pre-check
-          SRC_MODULES=$(grep -c '^module ' "$DST")
-          echo "Source module count: $SRC_MODULES"
-          if [ "$SRC_MODULES" -lt 50 ]; then
-            echo "::error::Source stdcell lib already broken ($SRC_MODULES modules)."
-            exit 1
-          fi
-
-          # Strip specify blocks (range-delete, handles indentation naturally)
+          # Strip specify blocks
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
 
           # Strip UDP primitive blocks
           sed -i '/^[[:space:]]*primitive/,/^[[:space:]]*endprimitive/d' "$DST"
 
-          # Strip `ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING blocks if present
-          # (guards around specify blocks that confuse Yosys)
+          # Strip timing ifdef guards
           sed -i '/`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING/,/`endif/d' "$DST"
+
+          # Strip drive strengths from net type declarations (tri1/tri0/wand/wor)
+          # "tri1 (weak1, weak0) VDD;" → "tri1 VDD;"
+          sed -i 's/^\([[:space:]]*tri[01][[:space:]]*\)([^)]*)/\1/' "$DST"
+          sed -i 's/^\([[:space:]]*w[ao]nd\?[[:space:]]*\)([^)]*)/\1/' "$DST"
 
           # Sanity gate
           MODULES=$(grep -c '^module ' "$DST")
@@ -285,11 +281,6 @@ jobs:
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
             head -n 50 "$DST"
             exit 1
-          fi
-
-          # Verify no orphaned specify remnants
-          if grep -n '=>\|:-\|:\>' "$DST" | grep -v '^.*//' | head -5; then
-            echo "::warning::Potential specify remnants detected above (informational)"
           fi
 
       - name: Configure Gradle to use Maven Central Mirror
