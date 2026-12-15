@@ -282,71 +282,60 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Target your absolute workspace path to eliminate directory guessing
           TARGET_DIR="${{ github.workspace }}/gds_drop"
           MACROS_DIR="${{ github.workspace }}/macros"
           TEST_DIR="${{ github.workspace }}/test"
 
-          # 1. Initialize as an empty string
           MACRO_FILES=""
-
-          # 2. Check if any .v files exist in the directory
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
               MACRO_FILES="$MACROS_DIR/nl/*.v"
           fi
           echo "🎯 Found macros: $MACRO_FILES"
 
-          echo "📦 Merging IHP SG13G2 technology library with gate netlist..."
-          # Paths to the files
-          LIB_FILE="./sg13g2_stdcell_clean.v"
-          # 2. Use $GITHUB_WORKSPACE to target your repository's test directory exactly
-          # 2. Use find to grab the netlist from your already downloaded gds_drop folder
           echo "🔎 Locating the netlist file inside downloaded artifacts..."
-          # Using -print -quit makes find stop natively on the first hit, preventing a broken pipe!
-          # Deterministic netlist selection — target the post-route file explicitly
           NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*_final.v" -print -quit)
           if [ -z "$NETLIST_FILE" ]; then
-            # Fallback: pick the largest .v file (post-route is always biggest)
             NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
           fi
-          
           echo "🎯 Found Target Netlist: $NETLIST_FILE"
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
-          # Build Yosys read script: netlist first, macros second (black-box stdcells)
+          # Build Yosys read script: stdcell lib (blackbox) → netlist → macros
           READ_SCRIPT=""
-          READ_SCRIPT+="read_verilog -sv $NETLIST_FILE;"
+          READ_SCRIPT+="read_verilog -lib -sv $PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v;"
+          READ_SCRIPT+=" read_verilog -sv $NETLIST_FILE;"
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
               READ_SCRIPT+=" read_verilog -sv $m;"
             done
           fi
 
-          # Single Yosys pass: elaborate, flatten, emit clean identifiers
-          echo "🧹 Normalizing netlist via Yosys (replaces all sed hacks)..."
+          echo "🧹 Normalizing netlist via Yosys..."
           yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
-          
+
           echo "🔎 Hunting for the actual launcher file..."
-    
           LAUNCHER_PATH=""
-    
-          # Read find results directly into a loop to prevent pipeline crashes
           while IFS= read -r file; do
-            # Skip the dist/template directory explicitly
             if [[ "$file" != *"dist/template"* ]]; then
               LAUNCHER_PATH="$file"
               break
             fi
           done < <(find . -maxdepth 4 -type f -name "workcraft" -perm /a+x 2>/dev/null)
-    
+
           if [ -z "$LAUNCHER_PATH" ]; then
-            echo "⚠️ No generated standalone script found. Falling back to the core template wrapper."
+            echo "⚠️ No generated standalone script found. Falling back to template wrapper."
             LAUNCHER_PATH="./dist/template/linux/workcraft"
           fi
-    
           echo "🚀 Using launcher path: $LAUNCHER_PATH"
           chmod +x "$LAUNCHER_PATH"
+
+          echo "🏗️ Mapping full JVM Classpath across all project modules..."
+          CLASSPATH=$(find . -type f -name "*.jar" | tr '\n' ':')
+
+          ./gradlew :WorkcraftRunner:run --args="-nogui -config:$GITHUB_WORKSPACE/formal/project.xml -exec:$GITHUB_WORKSPACE/formal/project.js"
+
+          echo "✅ Workcraft verification completed."
     
           # =========================================================================
           # 🚀 THE DIRECT HEADLESS JVM LAUNCH
