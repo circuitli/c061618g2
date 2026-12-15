@@ -251,24 +251,33 @@ jobs:
           DST="./sg13g2_stdcell_clean.v"
           cp "$SRC" "$DST"
 
-          # 1. Strip specify blocks FIRST (this is the actual timing garbage)
+          # 1. Strip specify blocks
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
+
+          # 2. GLOBAL drive-strength pair removal — context-independent.
+          #    Catches net decls (tri1 (weak1,weak0) VDD;), gate instances
+          #    (and (strong1,strong0) g1(...)), UDP instances
+          #    (ihp_dff_r (strong1,strong0) ...), and assigns alike.
+          sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DST"
 
           # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively,
           #    and deleting the definition leaves dangling instances (e.g.
           #    ihp_dff_r at line 816) that crash the frontend.
 
-          # 4. Remove drive strengths from net-type declarations:
-          #    tri1 (weak1, weak0) VDD;  →  tri1 VDD;
-          sed -i -E ':a;N;$!ba;s/(\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01])[[:space:]]*)\n[[:space:]]*\(/ \1(/g' "$DST"
-          sed -i -E 's/\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01])[[:space:]]*\([^)]*\)/\1/g' "$DST"
-
-          # 5. Strip drive strengths from gate primitive instances
-          sed -i -E 's/\b(bufif[01]|notif[01]|tranif[01]|rtranif[01]|pullup|pulldown|buf|not|and|nand|or|nor|xor|xnor)[[:space:]]*\([^)]*\)[[:space:]]*\(/ \1(/g' "$DST"
-
-          # 5b. Strip drive strengths from UDP instances too (any identifier
-          #     followed by a strength pair, e.g. ihp_dff_r (strong1, strong0))
-          sed -i -E 's/^([[:space:]]*[A-Za-z_][A-Za-z0-9_$]*)[[:space:]]*\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)/\1/' "$DST"
+          # 6. Name anonymous gate/UDP instances (Yosys requires instance names)
+          awk '
+            BEGIN { n = 0 }
+            {
+              if ($0 ~ /^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)[[:space:]]*\(/) {
+                n++
+                sub(/^[[:space:]]*/, "")
+                sub(/\(/, " yinst_" n " (", 1)
+                print "  " $0
+                next
+              }
+              print
+            }
+          ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
 
           # --- TEMP DIAGNOSTIC (remove once gate is green) ---
           echo "=== primitive decl positions in SOURCE ==="
