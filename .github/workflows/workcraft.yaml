@@ -295,10 +295,14 @@ jobs:
             grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20
             exit 1
           fi
+          
           # Cross-check: every cell *instantiated in the design* (top netlist +
-          # macro netlists) must have a definition in the cleaned lib. IHP
-          # defines ihp_dff_* as plain `module`s at this SHA (no UDPs).
-          NETLIST_FILE="${NETLIST_FILE:-}"
+          # macro netlists) must have a definition in the cleaned lib.
+          NETLIST_FILE="${{ github.workspace }}/gds_drop/final/verilog/gl/${{ github.event.repository.name }}.v"
+          # Netlist location is found by pattern in the verification step; here
+          # just probe any *_final.v or fall back to macros only.
+          NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
+          MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
           [ -n "$NETLIST_FILE" ] && SEARCH_FILES+=("$NETLIST_FILE")
           if [ -d "$MACROS_DIR/nl" ]; then
