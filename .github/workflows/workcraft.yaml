@@ -253,27 +253,17 @@ jobs:
       # global paths, making the library 100% parseable by Yosys.
       # =========================================================================
       - name: Extract and Clean IHP SG13G2 Standard Cell Library
-        working-directory: ${{ github.workspace }}/workspace_workcraft
-        if: false
+        working-directory: ${{ github.workspace }}
         run: |
-          # 1. Copy the un-scrubbed host PDK asset to the current repository directory root
-          cp /home/runner/pdk/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v ./sg13g2_stdcell_clean.v
-     
-          # 2. Strip structural specify timing blocks that contain the ifnone errors
+          set -euo pipefail
+          cp "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v" \
+             ./sg13g2_stdcell_clean.v
           sed -i '/specify/,/endspecify/d' ./sg13g2_stdcell_clean.v
-     
-          # 3. Strip sequential user-defined primitive tables that break token parsing
           sed -i '/primitive/,/endprimitive/d' ./sg13g2_stdcell_clean.v
-
-          # 4. Strip out 'reg' declarations which break the structural gate-level parser
           sed -i '/^[[:space:]]*reg[[:space:]]/d' ./sg13g2_stdcell_clean.v
-
-          # 5. FIX: Wipe out all simulation initial blocks, delays, and assign statements 
           sed -i '/^[[:space:]]*initial\>/,/^[[:space:]]*end\>/d' ./sg13g2_stdcell_clean.v
-          sed -i '/^[[:space:]]*initial[[:space:]]/d' ./sg13g2_stdcell_clean.v
           sed -i '/^[[:space:]]*assign[[:space:]]/d' ./sg13g2_stdcell_clean.v
           sed -i 's/#[0-9]\+//g' ./sg13g2_stdcell_clean.v
-
 
       - name: Run Workcraft Verification
         id: workcraft
@@ -301,9 +291,9 @@ jobs:
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
-          # Build Yosys read script: stdcell lib (blackbox) → netlist → macros
+          # Build Yosys read script: stdcell lib (cleaned) → netlist → macros
           READ_SCRIPT=""
-          READ_SCRIPT+="read_verilog -lib -sv $PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v;"
+          READ_SCRIPT+="read_verilog -lib -sv $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
           READ_SCRIPT+=" read_verilog -sv $NETLIST_FILE;"
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
@@ -335,22 +325,6 @@ jobs:
 
           ./gradlew :WorkcraftRunner:run --args="-nogui -config:$GITHUB_WORKSPACE/formal/project.xml -exec:$GITHUB_WORKSPACE/formal/project.js"
 
-          echo "✅ Workcraft verification completed."
-    
-          # =========================================================================
-          # 🚀 THE DIRECT HEADLESS JVM LAUNCH
-          # We enter the standalone compiled distribution folder. We construct a 
-          # standard Java Classpath targeting the core workcraft.jar and EVERY single 
-          # plugin .jar inside the plugins/ subdirectory, then call org.workcraft.Console.
-          # =========================================================================
-          #cd dist/template/linux
-          
-          echo "🏗️ Mapping full JVM Classpath across all project modules..."
-          # Creates a unified classpath including the core launcher and all plugin jars
-          CLASSPATH=$(find . -type f -name "*.jar" | tr '\n' ':')
-
-          ./gradlew :WorkcraftRunner:run --args="-nogui -config:$GITHUB_WORKSPACE/formal/project.xml -exec:$GITHUB_WORKSPACE/formal/project.js"
-    
           echo "✅ Workcraft verification completed."
 
       - name: Set Summary Header
