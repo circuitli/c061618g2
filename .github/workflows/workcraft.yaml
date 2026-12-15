@@ -70,7 +70,6 @@ jobs:
           if [ "$COUNT" -eq 0 ]; then
             echo "::error::Run $RUN_ID has no 'precompiled-macros' artifact (expired, or uploaded with if-no-files-found:ignore from an empty macros/)."
             exit 1
-          fiUT
           fi
                 
       # 📦 2. DOWNLOAD (now guaranteed non-empty; real errors surface)
@@ -201,23 +200,24 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Only clone if the directory doesn't exist yet (handles initial bootstrap)
-          git ls-remote https://github.com/workcraft/workcraft.git 
           if [ ! -d "workspace_workcraft" ]; then
               echo "🔨 Cloning Workcraft at $WORKCRAFT_REF..."
-              git clone --depth 1 --branch "$WORKCRAFT_REF" https://github.com/workcraft/workcraft.git workspace_workcraft
+              git clone --depth 1 https://github.com/workcraft/workcraft.git workspace_workcraft
               cd workspace_workcraft
+              git fetch --depth 1 origin "$WORKCRAFT_REF"
+              git checkout "$WORKCRAFT_REF"
               git submodule update --init --recursive
           else
               cd workspace_workcraft
               echo "✨ Cache hit. Verifying pinned ref..."
               CURRENT=$(git rev-parse HEAD)
-              EXPECTED=$(git rev-parse "$WORKCRAFT_REF" 2>/dev/null || echo "$WORKCRAFT_REF")
-              if [ "$CURRENT" != "$EXPECTED" ] && [[ "$CURRENT" != "$EXPECTED"* ]]; then
+              if [ "$CURRENT" != "$WORKCRAFT_REF" ]; then
                   echo "⚠️ Cache mismatch — re-cloning"
                   cd .. && rm -rf workspace_workcraft
-                  git clone --depth 1 --branch "$WORKCRAFT_REF" https://github.com/workcraft/workcraft.git workspace_workcraft
+                  git clone --depth 1 https://github.com/workcraft/workcraft.git workspace_workcraft
                   cd workspace_workcraft
+                  git fetch --depth 1 origin "$WORKCRAFT_REF"
+                  git checkout "$WORKCRAFT_REF"
                   git submodule update --init --recursive
               fi
           fi
@@ -226,6 +226,11 @@ jobs:
           echo "Using JAVA_HOME: ${JAVA_HOME}"
           echo "🔨 Building Workcraft..."
           ./gradlew assemble copyLibs
+
+                export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
+                echo "Using JAVA_HOME: ${JAVA_HOME}"
+                echo "🔨 Building Workcraft..."
+                ./gradlew assemble copyLibs
 
       - name: Restore Workcraft Backend Tool Links
         working-directory: ${{ github.workspace }}/workspace_workcraft
