@@ -339,9 +339,13 @@ jobs:
             fi
           done
 
-      - name: Configure Gradle to use Maven Central Mirror
+      - name: Configure Gradle retries + mirror
         run: |
           mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.internal.repository.max.retries=5
+          org.gradle.internal.repository.initial.backoff=500
+          EOF
           cat > ~/.gradle/init.gradle <<'EOF'
           allprojects {
               buildscript {
@@ -360,6 +364,22 @@ jobs:
               }
           }
           EOF
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-workcraft-${{ runner.os }}-${{ hashFiles('workcraft/gradle/wrapper/gradle-wrapper.properties', 'workcraft/**/*.gradle*') }}
+
+      - run: ./gradlew --no-daemon build
+        working-directory: workcraft
 
       - name: Run Workcraft Verification
         id: workcraft
