@@ -282,10 +282,10 @@ jobs:
           #    never inside UDP tables (between 'table' and 'endtable').
           perl -0777 -pe '
             s/(\bmodule\b.*?\bendmodule\b)/
-              my $$m = $$1;
+              my $m = $1;
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, $m);
-              for (my $$i = 0; $$i < @parts; $i += 2) {
-                $$parts[$$i] =~ s/\b([A-Za-z_][A-Za-z0-9_$]*)\b[ \t]*\n[ \t]*\((?!\*)/\1 (/g;
+              for (my $i = 0; $i < @parts; $i += 2) {
+                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_$]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
               }
               join("", @parts);
             /gsex;
