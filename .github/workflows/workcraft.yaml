@@ -257,8 +257,9 @@ jobs:
           # 2. Strip any remaining specify blocks (ifnone / $setuphold)
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
 
-          # 3. Strip UDP primitive blocks
-          sed -i '/^[[:space:]]*primitive/,/^[[:space:]]*endprimitive/d' "$DST"
+          # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively,
+          #    and deleting the definition leaves dangling instances (e.g.
+          #    ihp_dff_r at line 816) that crash the frontend.
 
           # 4. Remove drive strengths from net-type declarations, robustly:
           #    matches  tri1 (weak1, weak0) VDD;  /  wand (pullup) w;  etc.
@@ -343,7 +344,7 @@ jobs:
 
           # Build Yosys read script: stdcell lib (cleaned) → netlist → macros
           READ_SCRIPT=""
-          READ_SCRIPT+="read_verilog -formal -lib $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
+          READ_SCRIPT+="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
           READ_SCRIPT+=" read_verilog -sv $NETLIST_FILE;"
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
