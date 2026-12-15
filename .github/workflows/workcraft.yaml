@@ -279,25 +279,19 @@ jobs:
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
-          # Concatenate the files so Workcraft has the gate definitions inline
-          if [ -n "$MACRO_FILES" ]; then
-              echo "" | cat "$NETLIST_FILE" - $MACRO_FILES > "$COMBINED_FILE"
-          else
-              cp "$NETLIST_FILE" "$COMBINED_FILE"
+          # Build Yosys read script: netlist first, macros second (black-box stdcells)
+          READ_SCRIPT=""
+          READ_SCRIPT+="read_verilog -sv $NETLIST_FILE;"
+          if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
+            for m in "$MACROS_DIR"/nl/*.v; do
+              READ_SCRIPT+=" read_verilog -sv $m;"
+            done
           fi
 
-          echo "🧼 Scrubbing illegal backslash identifier tokens for Workcraft compatibility..."
-          sed -i 's/\\//g' "$COMBINED_FILE"
-
-          # 5. Replace forward slashes (/) with safe underscores (_) for <PETRIFY_NAME> token compatibility
-          echo "🧼 Substituting hierarchical forward slashes with safe underscores..."
-          sed -i 's/\//_/g' "$COMBINED_FILE"
-
-          # 6. Target ONLY array bit-select indexes attached to signal words (e.g., bus[0] -> bus_0_)
-          # This completely preserves structural declarations like [7:0] untouched!
-          echo "🧬 Safely renaming scalar bit-selects..."
-          sed -i -E 's/([a-zA-Z0-9_]+)\[([0-9]+)\]/\1_\2_/g' "$COMBINED_FILE"
-
+          # Single Yosys pass: elaborate, flatten, emit clean identifiers
+          echo "🧹 Normalizing netlist via Yosys (replaces all sed hacks)..."
+          yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
+          
           echo "🔎 Hunting for the actual launcher file..."
     
           LAUNCHER_PATH=""
