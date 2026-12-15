@@ -290,55 +290,89 @@ jobs:
           #    and deleting the definition leaves dangling instances (e.g.
           #    ihp_dff_r at line 816) that crash the frontend.
 
-          # 5b. Join anonymous instances whose '(' sits on the next line
-          #     (kw\n  (args)  ->  kw (args)), else the naming pass can't see them.
-          #     List now includes transistor primitives (nmos/pmos/cmos/rnmos/rpmos):
-          #     Yosys accepts the bare keyword then errors on the orphan '('
-          #     ("unexpected '(', expecting TOK_ID or '#'").
-          perl -0777 -pe 's/\b(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|nmos|pmos|cmos|rnmos|rpmos|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)\b[ \t]*\n[ \t]*\(/\1 (/g' -i "$DST"
+          # 4. Join anonymous instances whose '(' sits on the next line
+          #    (kw\n  (args)  ->  kw (args)), else the naming pass can't see them.
+          #    GENERIC rule: any bare identifier at end-of-line followed by a
+          #    lone '(' on the next line is joined — no hand-maintained keyword
+          #    list to rot (rcmos was the last casualty). The (?!\*) lookahead
+          #    protects attribute instances and UDP table edges.
+          #    Scoped: only matches inside module bodies (after 'module'), and
+          #    never inside UDP tables (between 'table' and 'endtable').
+          perl -0777 -pe '
+            s/(\bmodule\b.*?\bendmodule\b)/
+              my $$m = $$1;
+              my @parts = split(/(\btable\b.*?\bendtable\b)/s, $m);
+              for (my $$i = 0; $$i < @parts; $i += 2) {
+                $$parts[$$i] =~ s/\b([A-Za-z_][A-Za-z0-9_$]*)\b[ \t]*\n[ \t]*\((?!\*)/\1 (/g;
+              }
+              join("", @parts);
+            /gsex;
+          ' -i "$DST"
 
-          # 6. Name anonymous gate/UDP instances (tolerate optional #delay before '(')
-          #    Same extended primitive list as 5b.
+          # 5. Name anonymous gate/UDP instances (tolerate optional #delay before '(')
+          #    GENERIC: any instance-level line "kw (" where kw is a bare
+          #    identifier (not a control keyword) gets an instance name.
+          #    Excludes Verilog control/module keywords that legally take a
+          #    bare '(' so module headers / functions / always blocks survive.
           awk '
-            BEGIN { n = 0 }
+            BEGIN {
+              kw = "^(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1" \
+                   "|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown" \
+                   "|nmos|pmos|cmos|rcmos|rnmos|rpmos" \
+                   "|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)$"
+            }
             {
-              if ($0 ~ /^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|nmos|pmos|cmos|rnmos|rpmos|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)([[:space:]]*#[0-9.]+)?[[:space:]]*\(/) {
+              line = $0
+              gsub(/^[[:space:]]+/, "", line)
+              split(line, a, /[^A-Za-z0-9_$]/)
+              head = a[1]
+              if (head ~ kw && line ~ /\(/) {
                 n++
-                sub(/^[[:space:]]*/, "")
                 sub(/\(/, " yinst_" n " (", 1)
                 print "  " $0
                 next
               }
               print
             }
-          ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
+          ' "$$DST" > "$$DST.tmp" && mv "$$DST.tmp" "$$DST"
 
           # --- TEMP DIAGNOSTIC (remove once gate is green) ---
           echo "=== primitive decl positions in SOURCE ==="
           grep -nE '^[[:space:]]*primitive\b' "$SRC" || true
-          echo "=== timing ifdef region bounds in SOURCE ==="
-          grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" || true
           echo "=== primitive decl positions in CLEAN ==="
           grep -nE '^[[:space:]]*primitive\b' "$DST" || true
+          echo "=== Unnamed primitive instances remaining in CLEAN ==="
+          grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*(' "$DST" || true
           echo "=== Lines 810-825 of CLEAN (original error site) ==="
           sed -n '810,825p' "$DST"
 
-          # 7. Sanity gate — orphan '(' detector: any paren at statement start
+          # 6. Sanity gate 1 — orphan '(' detector: any paren at statement start
           #    outside a UDP table means a keyword/paren continuation was not joined.
-          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
+          ORPHAN=$$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$$DST" || true)
           if [ -n "$ORPHAN" ]; then
             echo "::error::Orphan '(' in cleaned lib at $ORPHAN — a gate keyword/paren continuation was not joined."
             exit 1
           fi
 
-          # 8. Sanity gate — compare against the SOURCE, don't assume a count.
+          # 7. Sanity gate 2 — same-line unnamed instance detector: any bare
+          #    gate/transistor keyword followed directly by '(' was not named
+          #    by the generic pass. Fails loudly here instead of as a Yosys
+          #    "unexpected '(' expecting TOK_ID" error deep in the flow.
+          KW_LEFT=$$(grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*(' "$$DST" || true)
+          if [ -n "$KW_LEFT" ]; then
+            echo "::error::Unnamed primitive instance in cleaned lib:"
+            echo "$KW_LEFT"
+            exit 1
+          fi
+
+          # 8. Sanity gate 3 — compare against the SOURCE, don't assume a count.
           #    Top-level `^primitive` is the wrong invariant: IHP declares its
           #    UDPs (ihp_dff_r, ...) nested inside module bodies, so a column-0
           #    grep returns 0 on a perfectly clean file.
-          SRC_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$SRC" || true)
-          DST_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$DST" || true)
-          MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
-          echo "Src primitives: $SRC_PRIMS  Clean primitives: $DST_PRIMS  Clean modules: $MODULES"
+          SRC_PRIMS=$$(grep -cE '^[[:space:]]*primitive\b' "$$SRC" || true)
+          DST_PRIMS=$$(grep -cE '^[[:space:]]*primitive\b' "$$DST" || true)
+          MODULES=$$(grep -cE '^[[:space:]]*module\b' "$$DST" || true)
+          echo "Src primitives: $$SRC_PRIMS  Clean primitives: $$DST_PRIMS  Clean modules: $MODULES"
 
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
@@ -347,18 +381,18 @@ jobs:
           fi
           # Only fail if WE removed primitives (unwrap mis-nesting), not if the
           # PDK simply has none at top level.
-          if [ "$DST_PRIMS" -lt "$SRC_PRIMS" ]; then
-            echo "::error::Primitives dropped during cleaning: $SRC_PRIMS -> $DST_PRIMS."
-            grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20
+          if [ "$$DST_PRIMS" -lt "$$SRC_PRIMS" ]; then
+            echo "::error::Primitives dropped during cleaning: $$SRC_PRIMS -> $$DST_PRIMS."
+            grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20 || true
             exit 1
           fi
 
-          # Cross-check: every cell *instantiated in the design* (top netlist +
-          # macro netlists) must have a definition in the cleaned lib.
-          NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
+          # 9. Cross-check: every cell *instantiated in the design* (top netlist +
+          #    macro netlists) must have a definition in the cleaned lib.
+          NETLIST_FILE=$$(find "$${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
-          [ -n "$NETLIST_FILE" ] && SEARCH_FILES+=("$NETLIST_FILE")
+          [ -n "$$NETLIST_FILE" ] && SEARCH_FILES+=("$$NETLIST_FILE")
           if [ -d "$MACROS_DIR/nl" ]; then
             shopt -s nullglob
             SEARCH_FILES+=("$MACROS_DIR"/nl/*.v)
@@ -368,9 +402,9 @@ jobs:
             INST=0
             for f in "${SEARCH_FILES[@]:-}"; do
               [ -f "$f" ] || continue
-              grep -qE "\b${udp}\b[[:space:]]*[(:]" "$f" && INST=1
+              grep -qE "\b$${udp}\b[[:space:]]*[(:]" "$$f" && INST=1
             done
-            if [ "$INST" -eq 1 ] && ! grep -qE "(module|primitive|macromodule)[[:space:]]+${udp}\b" "$DST"; then
+            if [ "$$INST" -eq 1 ] && ! grep -qE "(module|primitive|macromodule)[[:space:]]+$${udp}\b" "$DST"; then
               echo "::error::Cell '$udp' is instantiated in the design but its definition was lost."
               exit 1
             fi
@@ -414,8 +448,6 @@ jobs:
 
           echo "clean.v lines: $(wc -l < $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v)"
           echo "ifdef guards: $(grep -c '\`ifdef' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
-          echo "=== Lines 810-825 ==="
-          sed -n '810,825p' "$GITHUB_WORKSPACE/sg13g2_stdcell_clean.v"
 
           echo "🧹 Normalizing netlist via Yosys..."
           yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
