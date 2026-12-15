@@ -287,7 +287,7 @@ jobs:
               my $m = \$1;
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, $m);
               for (my $i = 0; $i < @parts; $i += 2) {
-                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_$]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
+                \$parts[\$i] =~ s/\b([A-Za-z_][A-Za-z0-9_\$]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
               }
               join("", @parts);
             }gsex;
