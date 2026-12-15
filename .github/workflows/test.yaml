@@ -24,6 +24,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Single source of truth — MUST match test.yaml / workcraft.yaml / sby.yaml
+  # and MUST be a SHA that exists in ciel-releases (from `ciel ls-remote`).
+  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
+
 jobs:
   test:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
@@ -81,23 +86,26 @@ jobs:
         shell: bash
         run: pip install -r test/requirements.txt
   
-      - name: Install and Run PDK Downloader Directly
+      - name: Install and Run PDK Downloader (ciel, pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 -m pip install ciel==2.6.1  # pin the tool itself
+          set -eo pipefail
 
-          # Use the same pinned PDK version as macros.yaml
-          python3 -m ciel enable --pdk-family ihp-sg13g2 <e73adb4045731ddec21634146d536380057f6a26
-          
-          # 4. Create the flat path layout required by your simulations
+          # 1. Install ciel (the open-source IHP PDK version manager)
+          python3 -m pip install ciel==2.6.1
+
+          # 2. Pull the manifest-pinned PDK (same SHA as every other workflow)
+          python3 -m ciel enable --pdk-family ihp-sg13g2 "$PDK_SHA"
+
+          # 3. Create the flat path layout expected by LibreLane / the Makefile
           mkdir -p /home/runner/pdk
-          
-          # 5. Locate where ciel placed the versioned directory assets and symlink it
+
+          # 4. Locate where ciel placed the versioned dir and symlink it
           CIEL_DIR=$(find /home/runner/ -type d -name "ihp-sg13g2" -path "*/versions/*" | head -n 1)
           ln -s "$CIEL_DIR" /home/runner/pdk/ihp-sg13g2
-          
-          # 6. Export environment variables to expose paths to subsequent tools
+
+          # 5. Export environment tracking configurations
           echo "PDK_ROOT=/home/runner/pdk" >> $GITHUB_ENV
           echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
 
