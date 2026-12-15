@@ -264,11 +264,15 @@ jobs:
           #    and deleting the definition leaves dangling instances (e.g.
           #    ihp_dff_r at line 816) that crash the frontend.
 
-          # 6. Name anonymous gate/UDP instances (Yosys requires instance names)
+          # 5b. Join anonymous instances whose '(' sits on the next line
+          #     (kw\n  (args)  ->  kw (args)), else the naming pass can't see them.
+          perl -0777 -pe 's/\b(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)\b[ \t]*\n[ \t]*\(/\1 (/g' -i "$DST"
+
+          # 6. Name anonymous gate/UDP instances (tolerate optional #delay before '(')
           awk '
             BEGIN { n = 0 }
             {
-              if ($0 ~ /^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)[[:space:]]*\(/) {
+              if ($0 ~ /^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)([[:space:]]*#[0-9.]+)?[[:space:]]*\(/) {
                 n++
                 sub(/^[[:space:]]*/, "")
                 sub(/\(/, " yinst_" n " (", 1)
