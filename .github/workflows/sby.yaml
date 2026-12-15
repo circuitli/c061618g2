@@ -53,8 +53,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # 1. Install ciel (the open-source IHP PDK version manager)
-          python3 -m pip install ciel
-          
+          python3 -m pip install ciel==2.6.1
+    
           # 2. Automatically retrieve the latest available version hash from IHP-Open-PDK
           # This extracts the latest commit tracking string dynamically
           LATEST_HASH=$(python3 -m ciel ls-remote --pdk-family ihp-sg13g2 | head -n 1 | awk '{print $1}')
