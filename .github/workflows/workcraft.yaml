@@ -273,7 +273,7 @@ jobs:
           #    matches  tri1 (weak1, weak0) VDD;  /  wand (pullup) w;  etc.
           #    Anywhere on the line, not only at line start.
           # 4a. Join a net keyword with a strength spec wrapped onto the next line
-          sed -i -E ':a;N;$!ba;s/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)([[:space:]]*\n[[:space:]]*)\(/\1 (\(/g; s/\1 \(\(/\1 (/g' "$DST"
+          sed -i -E ':a;N;$!ba;s/(\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)[[:space:]]*)\n[[:space:]]*\(/ \1(/g' "$DST"
 
           # 4b. Strip the strength spec itself (same-line, robust to extra spaces)
           sed -i -E 's/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)[[:space:]]*\([^)]*\)/\1/g' "$DST"
