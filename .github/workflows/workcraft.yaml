@@ -272,7 +272,11 @@ jobs:
           # 4. Remove drive strengths from net-type declarations, robustly:
           #    matches  tri1 (weak1, weak0) VDD;  /  wand (pullup) w;  etc.
           #    Anywhere on the line, not only at line start.
-          sed -i -E 's/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)([[:space:]]*)\([^)]*\)/\1\2/g' "$DST"
+          # 4a. Join a net keyword with a strength spec wrapped onto the next line
+          sed -i -E ':a;N;$!ba;s/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)([[:space:]]*\n[[:space:]]*)\(/\1 (\(/g; s/\1 \(\(/\1 (/g' "$DST"
+
+          # 4b. Strip the strength spec itself (same-line, robust to extra spaces)
+          sed -i -E 's/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)[[:space:]]*\([^)]*\)/\1/g' "$DST"
 
           # 5. Sanity gate
           MODULES=$(grep -c '^module ' "$DST")
@@ -284,6 +288,10 @@ jobs:
           fi
           echo "Remaining '(' after nettype check:"
           grep -nE '\b(tri[01]|wand|wor)[[:space:]]*\(' "$DST" || echo "  (none)"
+          if grep -nE '\((pull[01z]|weak[01z]|medium|strong)\)' "$DST"; then
+            echo "::error::Stray drive-strength spec remains."
+            exit 1
+          fi
 
       - name: Configure Gradle to use Maven Central Mirror
         run: |
