@@ -153,30 +153,12 @@ jobs:
           echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
           echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
 
-      - name: Configure Gradle retries + mirror
+      - name: Configure Gradle retries
         run: |
           mkdir -p ~/.gradle
           cat > ~/.gradle/gradle.properties <<'EOF'
-          org.gradle.internal.repository.max.retries=5
-          org.gradle.internal.repository.initial.backoff=500
-          EOF
-          cat > ~/.gradle/init.gradle <<'EOF'
-          allprojects {
-              buildscript {
-                  repositories {
-                      maven {
-                          url 'https://maven-central.storage-download.googleapis.com/maven2/'
-                      }
-                      mavenCentral() // fallback
-                  }
-              }
-              repositories {
-                  maven {
-                      url 'https://maven-central.storage-download.googleapis.com/maven2/'
-                  }
-                  mavenCentral()
-              }
-          }
+          org.gradle.internal.repository.max.retries=10
+          org.gradle.internal.repository.initial.backoff=2000
           EOF
 
       - name: Install OSS CAD Suite
@@ -485,16 +467,14 @@ jobs:
             --console=plain \
             -Dorg.gradle.internal.http.connectionTimeout=120000 \
             -Dorg.gradle.internal.http.socketTimeout=120000 \
-            -Dorg.gradle.internal.http.maxRetries=5 \
-            --refresh-dependencies \
             2>&1 | tee "$GITHUB_WORKSPACE/workcraft_build.log"; do
             ATTEMPT=$((ATTEMPT + 1))
             if [ "$ATTEMPT" -ge "$MAX_RETRIES" ]; then
-              echo "::error::Gradle build failed after $MAX_RETRIES attempts (likely persistent 429)."
+              echo "::error::Gradle build failed after $MAX_RETRIES attempts (429 from Maven Central)."
               exit 1
             fi
-            WAIT=$((15 * ATTEMPT))
-            echo "⚠️ Attempt $ATTEMPT failed (HTTP 429?). Retrying in ${WAIT}s..."
+            WAIT=$((30 * ATTEMPT))
+            echo "⚠️ Attempt $ATTEMPT failed. Retrying in ${WAIT}s..."
             sleep "$WAIT"
           done
 
