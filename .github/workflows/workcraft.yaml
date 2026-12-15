@@ -295,11 +295,12 @@ jobs:
             grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20
             exit 1
           fi
-          # Cross-check: every UDP *instance* in the netlist must still have a
-          # matching definition somewhere in the cleaned lib.
+          # Cross-check: every UDP/module cell *instance* in the netlist must still
+          # have a matching definition in the cleaned lib. IHP defines ihp_dff_*
+          # as plain `module`s (no UDPs at this SHA), so accept both forms.
           for udp in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
-            if grep -qE "\b${udp}\b[[:space:]]" "$DST" && ! grep -qE "primitive[[:space:]]+${udp}\b" "$DST"; then
-              echo "::error::UDP '$udp' is instantiated but its primitive definition was lost."
+            if grep -qE "\b${udp}\b[[:space:]]" "$DST" && ! grep -qE "(module|primitive|macromodule)[[:space:]]+${udp}\b" "$DST"; then
+              echo "::error::Cell '$udp' is instantiated but its definition was lost."
               exit 1
             fi
           done
