@@ -277,19 +277,43 @@ jobs:
           # 5. Strip drive strengths from gate primitive instances
           sed -i -E 's/\b(bufif[01]|notif[01]|tranif[01]|rtranif[01]|pullup|pulldown|buf|not|and|nand|or|nor|xor|xnor)[[:space:]]*\([^)]*\)[[:space:]]*\(/ \1(/g' "$DST"
 
-          # 6. Sanity gate
-          MODULES=$(grep -c '^module ' "$DST")
-          PRIMITIVES=$(grep -c '^primitive ' "$DST" || true)
-          echo "Clean module count: $MODULES, primitive count: $PRIMITIVES"
+          # --- TEMP DIAGNOSTIC (remove once gate is green) ---
+          echo "=== primitive decl positions in SOURCE ==="
+          grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 40
+          echo "=== timing ifdef region bounds in SOURCE ==="
+          grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" | head -n 40
+          echo "=== primitive decl positions in CLEAN ==="
+          grep -nE '^[[:space:]]*primitive\b' "$DST" | head -n 40
+
+          # 6. Sanity gate — compare against the SOURCE, don't assume a count.
+          #    Top-level `^primitive` is the wrong invariant: IHP declares its
+          #    UDPs (ihp_dff_r, ...) nested inside module bodies, so a column-0
+          #    grep returns 0 on a perfectly clean file.
+          SRC_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$SRC")
+          DST_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$DST")
+          MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST")
+          echo "Src primitives: $SRC_PRIMS  Clean primitives: $DST_PRIMS  Clean modules: $MODULES"
+
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
             head -n 50 "$DST"
             exit 1
           fi
-          if [ "$PRIMITIVES" -lt 1 ]; then
-            echo "::error::All UDP primitives were stripped — Yosys will fail on instances."
+          # Only fail if WE removed primitives (unwrap mis-nesting), not if the
+          # PDK simply has none at top level.
+          if [ "$DST_PRIMS" -lt "$SRC_PRIMS" ]; then
+            echo "::error::Primitives dropped during cleaning: $SRC_PRIMS -> $DST_PRIMS."
+            grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20
             exit 1
           fi
+          # Cross-check: every UDP *instance* in the netlist must still have a
+          # matching definition somewhere in the cleaned lib.
+          for udp in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
+            if grep -qE "\b${udp}\b[[:space:]]" "$DST" && ! grep -qE "primitive[[:space:]]+${udp}\b" "$DST"; then
+              echo "::error::UDP '$udp' is instantiated but its primitive definition was lost."
+              exit 1
+            fi
+          done
 
       - name: Configure Gradle to use Maven Central Mirror
         run: |
