@@ -224,13 +224,26 @@ jobs:
 
           export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
           echo "Using JAVA_HOME: ${JAVA_HOME}"
-          echo "🔨 Building Workcraft..."
-          ./gradlew assemble copyLibs
-
-                export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
-                echo "Using JAVA_HOME: ${JAVA_HOME}"
-                echo "🔨 Building Workcraft..."
-                ./gradlew assemble copyLibs
+          # Retry loop to survive Maven Central 429 rate-limits
+          MAX_RETRIES=3
+          for attempt in $(seq 1 $MAX_RETRIES); do
+            echo "🔨 Building Workcraft (attempt $attempt/$MAX_RETRIES)..."
+            if ./gradlew assemble copyLibs \
+                 --no-daemon \
+                 --max-workers=2 \
+                 --retry \
+                 -Dorg.gradle.internal.http.connectionTimeout=60000 \
+                 -Dorg.gradle.internal.http.socketTimeout=60000; then
+              echo "✅ Build succeeded on attempt $attempt"
+              break
+            fi
+            if [ "$attempt" -eq "$MAX_RETRIES" ]; then
+              echo "❌ Build failed after $MAX_RETRIES attempts"
+              exit 1
+            fi
+            echo "⚠️ Attempt $attempt failed — waiting 30s before retry..."
+            sleep 30
+          done
 
       - name: Restore Workcraft Backend Tool Links
         working-directory: ${{ github.workspace }}/workspace_workcraft
