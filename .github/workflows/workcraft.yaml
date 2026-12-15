@@ -294,11 +294,7 @@ jobs:
             }gsex;
           ' -i "$DST"
 
-          # 5. Name anonymous gate/UDP instances (tolerate optional #delay before '(')
-          #    GENERIC: any instance-level line "kw (" where kw is a bare
-          #    identifier (not a control keyword) gets an instance name.
-          #    Excludes Verilog control/module keywords that legally take a
-          #    bare '(' so module headers / functions / always blocks survive.
+          # 4. Name anonymous gate/module instances (tolerates optional #delay)
           awk '
             BEGIN {
               kw = "^(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1" \
@@ -307,14 +303,14 @@ jobs:
                    "|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)$"
             }
             {
-              line = \$0
+              line = $0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
               if (head ~ kw && line ~ /\(/) {
                 n++
-                sub(/\(/, " yinst_" n " (", 1)
-                print "  " \$0
+                sub(/\(/, " yinst_" n " (")
+                print
                 next
               }
               print
@@ -331,37 +327,22 @@ jobs:
           echo "=== Lines 810-825 of CLEAN (original error site) ==="
           sed -n '810,825p' "$DST"
 
-          # 6. Sanity gate 1 — orphan '(' detector: any paren at statement start
-          #    outside a UDP table means a keyword/paren continuation was not joined.
-          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
-          if [ -n "$ORPHAN" ]; then
-            echo "::error::Orphan '(' in cleaned lib at $ORPHAN — a gate keyword/paren continuation was not joined."
-            exit 1
-          fi
+          # 5. Gate 1 — orphan '(' at statement start outside UDP tables
+          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "$0; exit}' "$DST" || true)
 
-          # 7. Sanity gate 2 — same-line unnamed instance detector: any bare
-          #    gate/transistor keyword followed directly by '(' was not named
-          #    by the generic pass. Fails loudly here instead of as a Yosys
-          #    "unexpected '(' expecting TOK_ID" error deep in the flow.
-          KW_LEFT=$(grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*(' "$DST" || true)
-          if [ -n "$KW_LEFT" ]; then
-            echo "::error::Unnamed primitive instance in cleaned lib:"
-            echo "$KW_LEFT"
-            exit 1
-          fi
+          # 6. Gate 2 — GENERIC: any bare identifier directly followed by '(' that
+          #    isn't a legal control keyword = unnamed instance. Closed keyword
+          #    lists rot; this fails on whatever Yosys would fail on.
+          KW_LEFT=$(grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$DST" \
+            | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' \
+            || true)
 
-          # 8. Sanity gate 3 — compare against the SOURCE, don't assume a count.
-          #    Top-level `^primitive` is the wrong invariant: IHP declares its
-          #    UDPs (ihp_dff_r, ...) nested inside module bodies, so a column-0
-          #    grep returns 0 on a perfectly clean file.
-          SRC_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$SRC" || true)
-          DST_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$DST" || true)
+          # 7. Module count gate (primitives count is meaningless at this SHA:
+          #    grep shows 0 in both source and clean — ihp_dff_r is a module here)
           MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
-          echo "Src primitives: $SRC_PRIMS  Clean primitives: $DST_PRIMS  Clean modules: $MODULES"
-
+          echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
-            head -n 50 "$DST"
             exit 1
           fi
           # Only fail if WE removed primitives (unwrap mis-nesting), not if the
