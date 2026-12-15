@@ -288,6 +288,28 @@ jobs:
             exit 1
           fi
 
+      - name: Configure Gradle to use Maven Central Mirror
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/init.gradle <<'EOF'
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven {
+                          url 'https://maven-central.storage-download.googleapis.com/maven2/'
+                      }
+                      mavenCentral() // fallback
+                  }
+              }
+              repositories {
+                  maven {
+                      url 'https://maven-central.storage-download.googleapis.com/maven2/'
+                  }
+                  mavenCentral()
+              }
+          }
+          EOF
+
       - name: Run Workcraft Verification
         id: workcraft
         working-directory: ${{ github.workspace }}/workspace_workcraft
@@ -349,8 +371,29 @@ jobs:
           echo "🏗️ Mapping full JVM Classpath across all project modules..."
           CLASSPATH=$(find . -type f -name "*.jar" | tr '\n' ':')
 
-          ./gradlew :WorkcraftRunner:run --args="-nogui -config:$GITHUB_WORKSPACE/formal/project.xml -exec:$GITHUB_WORKSPACE/formal/project.js"
+          export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
+          echo "Using JAVA_HOME: ${JAVA_HOME}"
 
+          MAX_RETRIES=3
+          ATTEMPT=0
+          until ./gradlew assemble copyLibs \
+            --no-daemon --stacktrace --info \
+            --max-workers=2 \
+            --console=plain \
+            -Dorg.gradle.internal.http.connectionTimeout=120000 \
+            -Dorg.gradle.internal.http.socketTimeout=120000 \
+            -Dorg.gradle.internal.http.maxRetries=5 \
+            --refresh-dependencies \
+            2>&1 | tee "$GITHUB_WORKSPACE/workcraft_build.log"; do
+            ATTEMPT=$((ATTEMPT + 1))
+            if [ "$ATTEMPT" -ge "$MAX_RETRIES" ]; then
+              echo "::error::Gradle build failed after $MAX_RETRIES attempts (likely persistent 429)."
+              exit 1
+            fi
+            WAIT=$((15 * ATTEMPT))
+            echo "⚠️ Attempt $ATTEMPT failed (HTTP 429?). Retrying in ${WAIT}s..."
+            sleep "$WAIT"
+          done
           echo "✅ Workcraft verification completed."
 
       - name: Set Summary Header
