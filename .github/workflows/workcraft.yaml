@@ -254,17 +254,6 @@ jobs:
           # 1. Strip specify blocks FIRST (this is the actual timing garbage)
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
 
-          # 2. Remove the timing ifdef/endif guards WITHOUT deleting content.
-          #    The primitive definitions (ihp_dff_r, etc.) live inside this
-          #    ifdef — deleting the block kills them and leaves dangling
-          #    instances that crash the Yosys frontend.
-          awk '
-            /`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING/ { depth=1; next }
-            depth > 0 && /`ifdef/ { depth++; print; next }
-            depth > 0 && /`endif/ { depth--; if (depth == 0) next; print; next }
-            { print }
-          ' "$DST" > "${DST}.tmp" && mv "${DST}.tmp" "$DST"
-
           # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively,
           #    and deleting the definition leaves dangling instances (e.g.
           #    ihp_dff_r at line 816) that crash the frontend.
@@ -279,19 +268,19 @@ jobs:
 
           # --- TEMP DIAGNOSTIC (remove once gate is green) ---
           echo "=== primitive decl positions in SOURCE ==="
-          grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 40 || true
+          grep -nE '^[[:space:]]*primitive\b' "$SRC" || true
           echo "=== timing ifdef region bounds in SOURCE ==="
-          grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" | head -n 40 || true
+          grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" || true
           echo "=== primitive decl positions in CLEAN ==="
-          grep -nE '^[[:space:]]*primitive\b' "$DST" | head -n 40 || true
+          grep -nE '^[[:space:]]*primitive\b' "$DST" || true
 
           # 6. Sanity gate — compare against the SOURCE, don't assume a count.
           #    Top-level `^primitive` is the wrong invariant: IHP declares its
           #    UDPs (ihp_dff_r, ...) nested inside module bodies, so a column-0
           #    grep returns 0 on a perfectly clean file.
-          SRC_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$SRC")
-          DST_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$DST")
-          MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST")
+          SRC_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$SRC" || true)
+          DST_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$DST" || true)
+          MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
           echo "Src primitives: $SRC_PRIMS  Clean primitives: $DST_PRIMS  Clean modules: $MODULES"
 
           if [ "$MODULES" -lt 50 ]; then
