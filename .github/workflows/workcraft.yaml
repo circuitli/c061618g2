@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  WORKCRAFT_REF: "d470839"
+  WORKCRAFT_REF: "21962b07ec8ef983ecf7119012b94c0321c5ff69"
 
 jobs:
   workcraft:
