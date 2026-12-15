@@ -295,12 +295,25 @@ jobs:
             grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20
             exit 1
           fi
-          # Cross-check: every UDP/module cell *instance* in the netlist must still
-          # have a matching definition in the cleaned lib. IHP defines ihp_dff_*
-          # as plain `module`s (no UDPs at this SHA), so accept both forms.
+          # Cross-check: every cell *instantiated in the design* (top netlist +
+          # macro netlists) must have a definition in the cleaned lib. IHP
+          # defines ihp_dff_* as plain `module`s at this SHA (no UDPs).
+          NETLIST_FILE="${NETLIST_FILE:-}"
+          SEARCH_FILES=()
+          [ -n "$NETLIST_FILE" ] && SEARCH_FILES+=("$NETLIST_FILE")
+          if [ -d "$MACROS_DIR/nl" ]; then
+            shopt -s nullglob
+            SEARCH_FILES+=("$MACROS_DIR"/nl/*.v)
+            shopt -u nullglob
+          fi
           for udp in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
-            if grep -qE "\b${udp}\b[[:space:]]" "$DST" && ! grep -qE "(module|primitive|macromodule)[[:space:]]+${udp}\b" "$DST"; then
-              echo "::error::Cell '$udp' is instantiated but its definition was lost."
+            INST=0
+            for f in "${SEARCH_FILES[@]:-}"; do
+              [ -f "$f" ] || continue
+              grep -qE "\b${udp}\b[[:space:]]*[(:]" "$f" && INST=1
+            done
+            if [ "$INST" -eq 1 ] && ! grep -qE "(module|primitive|macromodule)[[:space:]]+${udp}\b" "$DST"; then
+              echo "::error::Cell '$udp' is instantiated in the design but its definition was lost."
               exit 1
             fi
           done
