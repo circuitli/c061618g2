@@ -260,28 +260,30 @@ jobs:
           DST="./sg13g2_stdcell_clean.v"
           cp "$SRC" "$DST"
 
-          # Strip specify blocks
-          sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
-
-          # Strip UDP primitive blocks
-          sed -i '/^[[:space:]]*primitive/,/^[[:space:]]*endprimitive/d' "$DST"
-
-          # Strip timing ifdef guards
+          # 1. Strip timing ifdef guards FIRST (removes most specify content)
           sed -i '/`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING/,/`endif/d' "$DST"
 
-          # Strip drive strengths from net type declarations (tri1/tri0/wand/wor)
-          # "tri1 (weak1, weak0) VDD;" → "tri1 VDD;"
-          sed -i 's/^\([[:space:]]*tri[01][[:space:]]*\)([^)]*)/\1/' "$DST"
-          sed -i 's/^\([[:space:]]*w[ao]nd\?[[:space:]]*\)([^)]*)/\1/' "$DST"
+          # 2. Strip any remaining specify blocks (ifnone / $setuphold)
+          sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
 
-          # Sanity gate
-          MODULES=$(grep -c '^module ' "$DST")
+          # 3. Strip UDP primitive blocks
+          sed -i '/^[[:space:]]*primitive/,/^[[:space:]]*endprimitive/d' "$DST"
+
+          # 4. Remove drive strengths from net-type declarations, robustly:
+          #    matches  tri1 (weak1, weak0) VDD;  /  wand (pullup) w;  etc.
+          #    Anywhere on the line, not only at line start.
+          sed -i -E 's/\b(tri[01]|tri|wand|wor|wiredor|wiredand|trireg)([[:space:]]*)\([^)]*\)/\1\2/g' "$DST"
+
+          # 5. Sanity gate
+          MODULES=$$(grep -c '^module ' "$$DST")
           echo "Clean module count: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
             head -n 50 "$DST"
             exit 1
           fi
+          echo "Remaining '(' after nettype check:"
+          grep -nE '\b(tri[01]|wand|wor)[[:space:]]*\(' "$DST" || echo "  (none)"
 
       - name: Configure Gradle to use Maven Central Mirror
         run: |
