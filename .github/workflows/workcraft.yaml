@@ -292,13 +292,17 @@ jobs:
 
           # 5b. Join anonymous instances whose '(' sits on the next line
           #     (kw\n  (args)  ->  kw (args)), else the naming pass can't see them.
-          perl -0777 -pe 's/\b(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)\b[ \t]*\n[ \t]*\(/\1 (/g' -i "$DST"
+          #     List now includes transistor primitives (nmos/pmos/cmos/rnmos/rpmos):
+          #     Yosys accepts the bare keyword then errors on the orphan '('
+          #     ("unexpected '(', expecting TOK_ID or '#'").
+          perl -0777 -pe 's/\b(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|nmos|pmos|cmos|rnmos|rpmos|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)\b[ \t]*\n[ \t]*\(/\1 (/g' -i "$DST"
 
           # 6. Name anonymous gate/UDP instances (tolerate optional #delay before '(')
+          #    Same extended primitive list as 5b.
           awk '
             BEGIN { n = 0 }
             {
-              if ($0 ~ /^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)([[:space:]]*#[0-9.]+)?[[:space:]]*\(/) {
+              if ($0 ~ /^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown|nmos|pmos|cmos|rnmos|rpmos|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)([[:space:]]*#[0-9.]+)?[[:space:]]*\(/) {
                 n++
                 sub(/^[[:space:]]*/, "")
                 sub(/\(/, " yinst_" n " (", 1)
@@ -316,8 +320,18 @@ jobs:
           grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" || true
           echo "=== primitive decl positions in CLEAN ==="
           grep -nE '^[[:space:]]*primitive\b' "$DST" || true
+          echo "=== Lines 810-825 of CLEAN (original error site) ==="
+          sed -n '810,825p' "$DST"
 
-          # 6. Sanity gate — compare against the SOURCE, don't assume a count.
+          # 7. Sanity gate — orphan '(' detector: any paren at statement start
+          #    outside a UDP table means a keyword/paren continuation was not joined.
+          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
+          if [ -n "$ORPHAN" ]; then
+            echo "::error::Orphan '(' in cleaned lib at $ORPHAN — a gate keyword/paren continuation was not joined."
+            exit 1
+          fi
+
+          # 8. Sanity gate — compare against the SOURCE, don't assume a count.
           #    Top-level `^primitive` is the wrong invariant: IHP declares its
           #    UDPs (ihp_dff_r, ...) nested inside module bodies, so a column-0
           #    grep returns 0 on a perfectly clean file.
@@ -338,12 +352,9 @@ jobs:
             grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20
             exit 1
           fi
-          
+
           # Cross-check: every cell *instantiated in the design* (top netlist +
           # macro netlists) must have a definition in the cleaned lib.
-          NETLIST_FILE="${{ github.workspace }}/gds_drop/final/verilog/gl/${{ github.event.repository.name }}.v"
-          # Netlist location is found by pattern in the verification step; here
-          # just probe any *_final.v or fall back to macros only.
           NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
