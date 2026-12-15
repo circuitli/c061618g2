@@ -279,11 +279,11 @@ jobs:
 
           # --- TEMP DIAGNOSTIC (remove once gate is green) ---
           echo "=== primitive decl positions in SOURCE ==="
-          grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 40
+          grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 40 || true
           echo "=== timing ifdef region bounds in SOURCE ==="
-          grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" | head -n 40
+          grep -nE '`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING|`endif' "$SRC" | head -n 40 || true
           echo "=== primitive decl positions in CLEAN ==="
-          grep -nE '^[[:space:]]*primitive\b' "$DST" | head -n 40
+          grep -nE '^[[:space:]]*primitive\b' "$DST" | head -n 40 || true
 
           # 6. Sanity gate — compare against the SOURCE, don't assume a count.
           #    Top-level `^primitive` is the wrong invariant: IHP declares its
