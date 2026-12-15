@@ -282,7 +282,12 @@ jobs:
           echo "=== Remaining suspicious lines (keyword followed by '(') ==="
           grep -nE '\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01]|input|output|inout|reg)[[:space:]]*\(' "$DST" || echo "  (none)"
 
-          # 6. Sanity gate
+          # 6. Strip drive strengths from gate primitive instances (bufif/notif/tran/pullup/pulldown)
+          #    Pattern:  <primitive> (<strength>) (<ports>);
+          #    Replace:  <primitive> (<ports>);
+          sed -i -E 's/\b(bufif[01]|notif[01]|tranif[01]|rtranif[01]|pullup|pulldown|buf|not|and|nand|or|nor|xor|xnor)[[:space:]]*\([^)]*\)[[:space:]]*\(/ \1(/g' "$DST"
+
+          # 7. Sanity gate
           MODULES=$(grep -c '^module ' "$DST")
           echo "Clean module count: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
@@ -357,6 +362,8 @@ jobs:
 
           echo "clean.v lines: $(wc -l < $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v)"
           echo "ifdef guards: $(grep -c '\`ifdef' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
+          echo "=== Lines 810-825 ==="
+          sed -n '810,825p' "$GITHUB_WORKSPACE/sg13g2_stdcell_clean.v"
 
           echo "🧹 Normalizing netlist via Yosys..."
           yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
