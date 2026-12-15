@@ -280,15 +280,17 @@ jobs:
           #    protects attribute instances and UDP table edges.
           #    Scoped: only matches inside module bodies (after 'module'), and
           #    never inside UDP tables (between 'table' and 'endtable').
+          #    Outer s{}{} braces: the replacement CODE contains '/' chars
+          #    (split(//), inner s///) that would terminate an s///e delimiter.
           perl -0777 -pe '
-            s/(\bmodule\b.*?\bendmodule\b)/
-              my $m = $1;
+            s{(\bmodule\b.*?\bendmodule\b)}{
+              my $m = \$1;
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, $m);
               for (my $i = 0; $i < @parts; $i += 2) {
-                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_$]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_$]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
               }
               join("", @parts);
-            /gsex;
+            }gsex;
           ' -i "$DST"
 
           # 5. Name anonymous gate/UDP instances (tolerate optional #delay before '(')
@@ -304,19 +306,19 @@ jobs:
                    "|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)$"
             }
             {
-              line = $0
+              line = \$0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
               if (head ~ kw && line ~ /\(/) {
                 n++
                 sub(/\(/, " yinst_" n " (", 1)
-                print "  " $0
+                print "  " \$0
                 next
               }
               print
             }
-          ' "$$DST" > "$$DST.tmp" && mv "$$DST.tmp" "$$DST"
+          ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
 
           # --- TEMP DIAGNOSTIC (remove once gate is green) ---
           echo "=== primitive decl positions in SOURCE ==="
@@ -330,7 +332,7 @@ jobs:
 
           # 6. Sanity gate 1 — orphan '(' detector: any paren at statement start
           #    outside a UDP table means a keyword/paren continuation was not joined.
-          ORPHAN=$$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$$DST" || true)
+          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
           if [ -n "$ORPHAN" ]; then
             echo "::error::Orphan '(' in cleaned lib at $ORPHAN — a gate keyword/paren continuation was not joined."
             exit 1
@@ -340,7 +342,7 @@ jobs:
           #    gate/transistor keyword followed directly by '(' was not named
           #    by the generic pass. Fails loudly here instead of as a Yosys
           #    "unexpected '(' expecting TOK_ID" error deep in the flow.
-          KW_LEFT=$$(grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*(' "$$DST" || true)
+          KW_LEFT=$(grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*(' "$DST" || true)
           if [ -n "$KW_LEFT" ]; then
             echo "::error::Unnamed primitive instance in cleaned lib:"
             echo "$KW_LEFT"
@@ -351,10 +353,10 @@ jobs:
           #    Top-level `^primitive` is the wrong invariant: IHP declares its
           #    UDPs (ihp_dff_r, ...) nested inside module bodies, so a column-0
           #    grep returns 0 on a perfectly clean file.
-          SRC_PRIMS=$$(grep -cE '^[[:space:]]*primitive\b' "$$SRC" || true)
-          DST_PRIMS=$$(grep -cE '^[[:space:]]*primitive\b' "$$DST" || true)
-          MODULES=$$(grep -cE '^[[:space:]]*module\b' "$$DST" || true)
-          echo "Src primitives: $$SRC_PRIMS  Clean primitives: $$DST_PRIMS  Clean modules: $MODULES"
+          SRC_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$SRC" || true)
+          DST_PRIMS=$(grep -cE '^[[:space:]]*primitive\b' "$DST" || true)
+          MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
+          echo "Src primitives: $SRC_PRIMS  Clean primitives: $DST_PRIMS  Clean modules: $MODULES"
 
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
@@ -363,18 +365,18 @@ jobs:
           fi
           # Only fail if WE removed primitives (unwrap mis-nesting), not if the
           # PDK simply has none at top level.
-          if [ "$$DST_PRIMS" -lt "$$SRC_PRIMS" ]; then
-            echo "::error::Primitives dropped during cleaning: $$SRC_PRIMS -> $$DST_PRIMS."
+          if [ "$DST_PRIMS" -lt "$SRC_PRIMS" ]; then
+            echo "::error::Primitives dropped during cleaning: $SRC_PRIMS -> $DST_PRIMS."
             grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20 || true
             exit 1
           fi
 
           # 9. Cross-check: every cell *instantiated in the design* (top netlist +
           #    macro netlists) must have a definition in the cleaned lib.
-          NETLIST_FILE=$$(find "$${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
+          NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
-          [ -n "$$NETLIST_FILE" ] && SEARCH_FILES+=("$$NETLIST_FILE")
+          [ -n "$NETLIST_FILE" ] && SEARCH_FILES+=("$NETLIST_FILE")
           if [ -d "$MACROS_DIR/nl" ]; then
             shopt -s nullglob
             SEARCH_FILES+=("$MACROS_DIR"/nl/*.v)
@@ -384,9 +386,9 @@ jobs:
             INST=0
             for f in "${SEARCH_FILES[@]:-}"; do
               [ -f "$f" ] || continue
-              grep -qE "\b$${udp}\b[[:space:]]*[(:]" "$$f" && INST=1
+              grep -qE "\b${udp}\b[[:space:]]*[(:]" "$f" && INST=1
             done
-            if [ "$$INST" -eq 1 ] && ! grep -qE "(module|primitive|macromodule)[[:space:]]+$${udp}\b" "$DST"; then
+            if [ "$INST" -eq 1 ] && ! grep -qE "(module|primitive|macromodule)[[:space:]]+${udp}\b" "$DST"; then
               echo "::error::Cell '$udp' is instantiated in the design but its definition was lost."
               exit 1
             fi
