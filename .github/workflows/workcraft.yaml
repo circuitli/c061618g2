@@ -110,7 +110,7 @@ jobs:
         run: |
           set -eo pipefail
 
-          PDK_SHA="a3f2b1c9e8d7f6a5b4c3d2e1f0a9b8c7d6e5f4a3"  # same SHA as macros.yaml
+          PDK_SHA="e73adb4045731ddec21634146d536380057f6a26"  # same SHA as macros.yaml
 
           # 1. Define clean workspace target directory variables
           export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
