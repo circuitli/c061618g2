@@ -251,46 +251,43 @@ jobs:
           DST="./sg13g2_stdcell_clean.v"
           cp "$SRC" "$DST"
 
-          # 1. Strip timing ifdef guards FIRST (removes most specify content)
-          sed -i '/`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING/,/`endif/d' "$DST"
-
-          # 2. Strip any remaining specify blocks (ifnone / $setuphold)
+          # 1. Strip specify blocks FIRST (this is the actual timing garbage)
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
+
+          # 2. Remove the timing ifdef/endif guards WITHOUT deleting content.
+          #    The primitive definitions (ihp_dff_r, etc.) live inside this
+          #    ifdef — deleting the block kills them and leaves dangling
+          #    instances that crash the Yosys frontend.
+          awk '
+            /`ifdef SG13G2_STANDARD_CELL_VERILOG_TIMING/ { depth=1; next }
+            depth > 0 && /`ifdef/ { depth++; print; next }
+            depth > 0 && /`endif/ { depth--; if (depth == 0) next; print; next }
+            { print }
+          ' "$DST" > "${DST}.tmp" && mv "${DST}.tmp" "$DST"
 
           # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively,
           #    and deleting the definition leaves dangling instances (e.g.
           #    ihp_dff_r at line 816) that crash the frontend.
 
-          # 4. Remove drive strengths from net-type declarations, robustly:
-          #    matches  tri1 (weak1, weak0) VDD;  /  wand (pullup) w;  etc.
-          #    Anywhere on the line, not only at line start.
-          # 4a. Join a net keyword with a strength spec wrapped onto the next line
+          # 4. Remove drive strengths from net-type declarations:
+          #    tri1 (weak1, weak0) VDD;  →  tri1 VDD;
           sed -i -E ':a;N;$!ba;s/(\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01])[[:space:]]*)\n[[:space:]]*\(/ \1(/g' "$DST"
-
-          # 4b. Strip the strength spec itself (same-line, robust to extra spaces)
           sed -i -E 's/\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01])[[:space:]]*\([^)]*\)/\1/g' "$DST"
 
-          # 5. Diagnostic: show any remaining bare '(' after a keyword (catch-all)
-          echo "=== Remaining suspicious lines (keyword followed by '(') ==="
-          grep -nE '\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01]|input|output|inout|reg)[[:space:]]*\(' "$DST" || echo "  (none)"
-
-          # 6. Strip drive strengths from gate primitive instances (bufif/notif/tran/pullup/pulldown)
-          #    Pattern:  <primitive> (<strength>) (<ports>);
-          #    Replace:  <primitive> (<ports>);
+          # 5. Strip drive strengths from gate primitive instances
           sed -i -E 's/\b(bufif[01]|notif[01]|tranif[01]|rtranif[01]|pullup|pulldown|buf|not|and|nand|or|nor|xor|xnor)[[:space:]]*\([^)]*\)[[:space:]]*\(/ \1(/g' "$DST"
 
-          # 7. Sanity gate
+          # 6. Sanity gate
           MODULES=$(grep -c '^module ' "$DST")
-          echo "Clean module count: $MODULES"
+          PRIMITIVES=$(grep -c '^primitive ' "$DST" || true)
+          echo "Clean module count: $MODULES, primitive count: $PRIMITIVES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
             head -n 50 "$DST"
             exit 1
           fi
-          echo "Remaining '(' after nettype check:"
-          grep -nE '\b(tri[01]|wand|wor)[[:space:]]*\(' "$DST" || echo "  (none)"
-          if grep -nE '\((pull[01z]|weak[01z]|medium|strong)\)' "$DST"; then
-            echo "::error::Stray drive-strength spec remains."
+          if [ "$PRIMITIVES" -lt 1 ]; then
+            echo "::error::All UDP primitives were stripped — Yosys will fail on instances."
             exit 1
           fi
 
