@@ -301,6 +301,10 @@ jobs:
             done
           fi
 
+          echo "clean.v lines: $(wc -l < $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v)"
+          echo "module count: $(grep -c '^module ' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
+          echo "ifdef guards: $(grep -c '\`ifdef' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
+
           echo "🧹 Normalizing netlist via Yosys..."
           yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
 
