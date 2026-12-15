@@ -258,12 +258,17 @@ jobs:
           set -euo pipefail
           cp "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v" \
              ./sg13g2_stdcell_clean.v
-          sed -i '/specify/,/endspecify/d' ./sg13g2_stdcell_clean.v
+          # Only strip constructs Yosys cannot parse as -lib:
+          sed -i '/specify/,/endspecify/d'    ./sg13g2_stdcell_clean.v
           sed -i '/primitive/,/endprimitive/d' ./sg13g2_stdcell_clean.v
-          sed -i '/^[[:space:]]*reg[[:space:]]/d' ./sg13g2_stdcell_clean.v
-          sed -i '/^[[:space:]]*initial\>/,/^[[:space:]]*end\>/d' ./sg13g2_stdcell_clean.v
-          sed -i '/^[[:space:]]*assign[[:space:]]/d' ./sg13g2_stdcell_clean.v
-          sed -i 's/#[0-9]\+//g' ./sg13g2_stdcell_clean.v
+          # Sanity gate: a healthy stdcell lib has hundreds of modules.
+          MODULES=$(grep -c '^module ' ./sg13g2_stdcell_clean.v)
+          echo "clean.v lines: $(wc -l < ./sg13g2_stdcell_clean.v)"
+          echo "module count: $MODULES"
+          if [ "$MODULES" -lt 50 ]; then
+            echo "::error::Stdcell lib collapsed to $MODULES modules — cleaning is over-aggressive."
+            exit 1
+          fi
 
       - name: Run Workcraft Verification
         id: workcraft
