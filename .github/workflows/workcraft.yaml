@@ -314,6 +314,36 @@ jobs:
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
           echo "stage4 awk-name: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
+          # 4b. DIAGNOSTIC B: targeted survival probe. The global gate below
+          #     (MODULES >= 50) cannot see a single module lost mid-clean; this can.
+          #     Re-run against SRC so a "missing" result means a cleaning stage ate it.
+          echo "=== Targeted survival probe (must match SRC count at every stage) ==="
+          for probe in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
+            SRC_C=$$(grep -cE "^module[[:space:]]+$${probe}\b" "$SRC" || true)
+            DST_C=$$(grep -cE "^module[[:space:]]+$${probe}\b" "$DST" || true)
+            echo "probe $${probe}: src=$${SRC_C} clean=${DST_C}"
+            if [ "$$SRC_C" -gt 0 ] && [ "$$DST_C" -eq 0 ]; then
+              echo "::error::Cleaning stages dropped module '${probe}' (present in SRC, absent in DST)."
+              grep -n "$${probe}" "$$DST" | head -n 10 || true
+              exit 1
+            fi
+          done
+
+          # 4c. DIAGNOSTIC C: Yosys self-parse of the cleaned lib. Fails fast HERE,
+          #     with the exact module name, instead of mid-Workcraft after clone/GDS/Gradle.
+          #     Catches missing lib-internal cells the netlist cross-check cannot see.
+          echo "=== Yosys lib self-parse pre-flight ==="
+          if ! yosys -p "read_verilog -formal $DST; hierarchy -check" > yosys_lib_selfcheck.log 2>&1; then
+            echo "::error::Cleaned stdcell lib does not parse cleanly (see log):"
+            tail -n 40 yosys_lib_selfcheck.log || true
+            exit 1
+          fi
+          grep -E "not part of the design|is not part" yosys_lib_selfcheck.log && {
+            echo "::error::Lib-internal undefined cell detected (grep above for the name)."
+            exit 1
+          } || true
+          echo "✅ Lib self-parse clean."
+
           # 5. PRE-FLIGHT: dump UDP headers if any exist (no-op at this PDK SHA).
           echo "=== UDP port orders (models below MUST match) ==="
           if grep -qE '^[[:space:]]*primitive' "$SRC"; then
