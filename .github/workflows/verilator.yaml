@@ -21,7 +21,7 @@ on:
 # CONCURRENCY MANAGER (Cancels excessive outdated runs)
 # =========================================================================
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,23 +41,23 @@ jobs:
         uses: actions/cache@v4
         with:
           path: test/sim_build
-          key: ${{ runner.os }}-verilator-gls-${{ github.sha }}
+          key: ${{ runner.os }}-verilator-gls-${{ hashFiles('test/*.py', 'src/**', 'test/Makefile') }}
           restore-keys: |
             ${{ runner.os }}-verilator-gls-
-
-      - name: Install Verilator 5+
-        uses: veryl-lang/setup-verilator@v1
-        with:
-          version: '5.036'
-          cache: 'pip' # Native pip cache tracking for python environments
 
       - name: Set up Python Runtime
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
+      - name: Install Verilator 5+
+        uses: veryl-lang/setup-verilator@v1
+        with:
+          version: '5.036'
+
       - name: Install Cocotb Framework Dependencies
-        run: pip install cocotb pytest
+        run: |
+          pip install -r test/requirements.txt
 
       - name: Execute Verilator Simulation
         run: |

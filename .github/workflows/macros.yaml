@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'pdk.sha'
       - 'Makefile'
       - 'src/*/**'
       - 'openlane/*/*.*'
@@ -17,13 +18,10 @@ on:
 # CONCURRENCY MANAGER (Cancels excessive outdated runs)
 # =========================================================================
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
-  # Single source of truth — MUST match test.yaml / workcraft.yaml / sby.yaml
-  # and MUST be a SHA that exists in ciel-releases (from `ciel ls-remote`).
-  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
   # Match the LibreLane bundled inside tt-gds-action@ttihp26b.
   # Confirm with: git show ttihp26b:action.yml | grep LIBRELANE_VERSION
   LIBRELANE_VERSION: "3.0.18"
@@ -49,6 +47,13 @@ jobs:
       - name: Advance submodules to remote tracking branch
         run: git submodule update --recursive
 
+      - name: Read PDK pin
+        id: pdk
+        run: |
+          PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
+          echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
+
        # Step 3: Query the workspace filesystem to verify if the Makefile exists
       - name: Check for Makefile presence
         id: check_makefile
@@ -69,7 +74,7 @@ jobs:
           python3 -m pip install ciel==2.6.1
 
           # 2. Pull the manifest-pinned PDK (same SHA as every other workflow)
-          python3 -m ciel enable --pdk-family ihp-sg13g2 "$PDK_SHA"
+          python3 -m ciel enable --pdk-family ihp-sg13g2 "${{ steps.pdk.outputs.PDK_SHA }}"
 
           # 3. Create the flat path layout expected by LibreLane / the Makefile
           mkdir -p /home/runner/pdk
@@ -100,7 +105,6 @@ jobs:
           make
           make_exit_code=$?
           set -e
-          make ensure
 
           echo "🔍 Evaluating tool execution status... (Code: $make_exit_code)"
 
@@ -109,6 +113,7 @@ jobs:
             exit $make_exit_code
           fi
 
+          make ensure
           echo "🎉 Macro compilation passed validation checks completely!"
 
       - name: Print LVS Log Directly to Terminal
