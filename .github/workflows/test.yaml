@@ -103,6 +103,12 @@ jobs:
       - name: Install Python packages
         shell: bash
         run: pip install -r test/requirements.txt
+
+      - name: Cache ciel PDK versions
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.ciel
+          key: ciel-ihp-sg13g2-${{ steps.pdk.outputs.PDK_SHA }}
   
       - name: Install and Run PDK Downloader (ciel, pinned)
         env:
