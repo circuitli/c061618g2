@@ -247,10 +247,6 @@ jobs:
           rm -f tools
           ln -s dist/template/linux/tools tools
 
-      # =========================================================================
-      # This runs safely inside the local runner directory context without breaking
-      # global paths, making the library 100% parseable by Yosys.
-      # =========================================================================
       - name: Extract and Clean IHP SG13G2 Standard Cell Library
         working-directory: ${{ github.workspace }}
         run: |
@@ -263,25 +259,11 @@ jobs:
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
 
           # 2. GLOBAL drive-strength pair removal — context-independent.
-          #    Catches net decls (tri1 (weak1,weak0) VDD;), gate instances
-          #    (and (strong1,strong0) g1(...)), UDP instances
-          #    (ihp_dff_r (strong1,strong0) ...), and assigns alike.
           sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DST"
 
-          # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively,
-          #    and deleting the definition leaves dangling instances (e.g.
-          #    ihp_dff_r at line 816) that crash the frontend.
+          # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively.
 
-          # 4. Join anonymous instances whose '(' sits on the next line
-          #    (kw\n  (args)  ->  kw (args)), else the naming pass can't see them.
-          #    GENERIC rule: any bare identifier at end-of-line followed by a
-          #    lone '(' on the next line is joined — no hand-maintained keyword
-          #    list to rot (rcmos was the last casualty). The (?!\*) lookahead
-          #    protects attribute instances and UDP table edges.
-          #    Scoped: only matches inside module bodies (after 'module'), and
-          #    never inside UDP tables (between 'table' and 'endtable').
-          #    Outer s{}{} braces: the replacement CODE contains '/' chars
-          #    (split(//), inner s///) that would terminate an s///e delimiter.
+          # 4. Join anonymous instances whose '(' sits on the next line.
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
               my $m = \$1;
@@ -331,14 +313,12 @@ jobs:
           ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
 
           # 7. Gate 2 — GENERIC: any bare identifier directly followed by '(' that
-          #    isn't a legal control keyword = unnamed instance. Closed keyword
-          #    lists rot; this fails on whatever Yosys would fail on.
+          #    isn't a legal control keyword = unnamed instance.
           KW_LEFT=$(grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$DST" \
             | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' \
             || true)
 
-          # 8. Module count gate (primitives count is meaningless at this SHA:
-          #    grep shows 0 in both source and clean — ihp_dff_r is a module here)
+          # 8. Module count gate
           MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
@@ -346,8 +326,7 @@ jobs:
             exit 1
           fi
 
-          # 9. Cross-check: every cell *instantiated in the design* (top netlist +
-          #    macro netlists) must have a definition in the cleaned lib.
+          # 9. Cross-check: design-instantiated cells must exist in the cleaned lib
           NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
