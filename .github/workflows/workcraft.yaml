@@ -184,6 +184,8 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      # Restore BEFORE building; path is outside the workspace so
+      # `clean: true` on checkout can't delete it.
       - name: Cache Workcraft Build Artifacts
         id: cache-workcraft
         uses: actions/cache@v4
@@ -191,46 +193,40 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ${{ github.workspace }}/workspace_workcraft
-          key: workcraft-build-${{ env.WORKCRAFT_REF }}-${{ hashFiles('workspace_workcraft/**/*.gradle*') }}
+            /home/runner/workcraft-src
+          key: workcraft-build-${{ env.WORKCRAFT_REF }}
           restore-keys: |
             workcraft-build-${{ env.WORKCRAFT_REF }}-
 
       - name: Compile Workcraft From Source
-        working-directory: ${{ github.workspace }}
+        working-directory: /home/runner/workcraft-src
         shell: bash
         run: |
           set -euo pipefail
-
-          if [ ! -d "workspace_workcraft" ]; then
-              echo "🔨 Cloning Workcraft at $WORKCRAFT_REF..."
-              git clone --depth 1 https://github.com/workcraft/workcraft.git workspace_workcraft
-              cd workspace_workcraft
+          if [ ! -d "workcraft" ]; then
+            echo "🔨 Cloning Workcraft at $WORKCRAFT_REF..."
+            git clone --depth 1 https://github.com/workcraft/workcraft.git workcraft
+            cd workcraft
+            git fetch --depth 1 origin "$WORKCRAFT_REF"
+            git checkout "$WORKCRAFT_REF"
+            git submodule update --init --recursive
+          else
+            cd workcraft
+            echo "✨ Cache hit. Verifying pinned ref..."
+            CURRENT=$(git rev-parse HEAD)
+            if [ "$CURRENT" != "$WORKCRAFT_REF" ]; then
+              echo "⚠️ Cache mismatch — re-cloning"
+              cd .. && rm -rf workcraft
+              git clone --depth 1 https://github.com/workcraft/workcraft.git workcraft
+              cd workcraft
               git fetch --depth 1 origin "$WORKCRAFT_REF"
               git checkout "$WORKCRAFT_REF"
               git submodule update --init --recursive
-          else
-              cd workspace_workcraft
-              echo "✨ Cache hit. Verifying pinned ref..."
-              CURRENT=$(git rev-parse HEAD)
-              if [ "$CURRENT" != "$WORKCRAFT_REF" ]; then
-                  echo "⚠️ Cache mismatch — re-cloning"
-                  cd .. && rm -rf workspace_workcraft
-                  git clone --depth 1 https://github.com/workcraft/workcraft.git workspace_workcraft
-                  cd workspace_workcraft
-                  git fetch --depth 1 origin "$WORKCRAFT_REF"
-                  git checkout "$WORKCRAFT_REF"
-                  git submodule update --init --recursive
-              fi
+            fi
           fi
-
-          export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
-          echo "Using JAVA_HOME: ${JAVA_HOME}"
-    
           ./gradlew assemble copyLibs \
             --no-daemon --stacktrace --info \
-            --max-workers=2 \
-            --console=plain \
+            --max-workers=2 --console=plain \
             -Dorg.gradle.internal.http.connectionTimeout=120000 \
             -Dorg.gradle.internal.http.socketTimeout=120000 \
             2>&1 | tee "$GITHUB_WORKSPACE/workcraft_build.log"
@@ -241,12 +237,9 @@ jobs:
           tail -n 300 "$GITHUB_WORKSPACE/workcraft_build.log" || true
 
       - name: Restore Workcraft Backend Tool Links
-        working-directory: ${{ github.workspace }}/workspace_workcraft
-        shell: bash
+        working-directory: /home/runner/workcraft-src/workcraft
         run: |
           set -euo pipefail
-          echo "🔗 Mapping platform-specific backend tools (MPSat/Petrify)..."
-          # Remove old broken links if they exist in the cache and establish a clean link
           rm -f tools
           ln -s dist/template/linux/tools tools
 
@@ -363,7 +356,7 @@ jobs:
 
       - name: Run Workcraft Verification
         id: workcraft
-        working-directory: ${{ github.workspace }}/workspace_workcraft
+        working-directory: /home/runner/workcraft-src/workcraft
         shell: bash
         run: |
           set -euo pipefail
@@ -427,25 +420,6 @@ jobs:
 
           export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
           echo "Using JAVA_HOME: ${JAVA_HOME}"
-
-          MAX_RETRIES=3
-          ATTEMPT=0
-          until ./gradlew assemble copyLibs \
-            --no-daemon --stacktrace --info \
-            --max-workers=2 \
-            --console=plain \
-            -Dorg.gradle.internal.http.connectionTimeout=120000 \
-            -Dorg.gradle.internal.http.socketTimeout=120000 \
-            2>&1 | tee "$GITHUB_WORKSPACE/workcraft_build.log"; do
-            ATTEMPT=$((ATTEMPT + 1))
-            if [ "$ATTEMPT" -ge "$MAX_RETRIES" ]; then
-              echo "::error::Gradle build failed after $MAX_RETRIES attempts (429 from Maven Central)."
-              exit 1
-            fi
-            WAIT=$((30 * ATTEMPT))
-            echo "⚠️ Attempt $ATTEMPT failed. Retrying in ${WAIT}s..."
-            sleep "$WAIT"
-          done
 
           "$LAUNCHER_PATH" -exec "import workcraft; open -p '$TARGET_DIR'; verify" -dir "$GITHUB_WORKSPACE"
 
