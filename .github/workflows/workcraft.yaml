@@ -314,17 +314,15 @@ jobs:
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
           echo "stage4 awk-name: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 4b. DIAGNOSTIC B: targeted survival probe. The global gate below
-          #     (MODULES >= 50) cannot see a single module lost mid-clean; this can.
-          #     Re-run against SRC so a "missing" result means a cleaning stage ate it.
+          # 4b. DIAGNOSTIC B: targeted survival probe.
           echo "=== Targeted survival probe (must match SRC count at every stage) ==="
           for probe in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
-            SRC_C=$$(grep -cE "^module[[:space:]]+$${probe}\b" "$SRC" || true)
-            DST_C=$$(grep -cE "^module[[:space:]]+$${probe}\b" "$DST" || true)
-            echo "probe $${probe}: src=$${SRC_C} clean=${DST_C}"
-            if [ "$$SRC_C" -gt 0 ] && [ "$$DST_C" -eq 0 ]; then
+            SRC_C=$(grep -cE "^module[[:space:]]+${probe}\b" "$SRC" || true)
+            DST_C=$(grep -cE "^module[[:space:]]+${probe}\b" "$DST" || true)
+            echo "probe ${probe}: src=${SRC_C} clean=${DST_C}"
+            if [ "${SRC_C}" -gt 0 ] && [ "${DST_C}" -eq 0 ]; then
               echo "::error::Cleaning stages dropped module '${probe}' (present in SRC, absent in DST)."
-              grep -n "$${probe}" "$$DST" | head -n 10 || true
+              grep -n "${probe}" "$DST" | head -n 10 || true
               exit 1
             fi
           done
