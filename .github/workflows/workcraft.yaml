@@ -379,9 +379,6 @@ jobs:
           echo "🔎 Locating the netlist file inside downloaded artifacts..."
           NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -printf '%s %p\n' | sort -rn | sed -n '1s/^[0-9]* //p' || true)
           if [ -z "$NETLIST_FILE" ]; then
-            NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-          fi
-          if [ -z "$NETLIST_FILE" ]; then
             echo "::error::No Verilog netlist found in $TARGET_DIR (expected *_final.v)."
             exit 1
           fi
