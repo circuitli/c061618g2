@@ -264,12 +264,13 @@ jobs:
           # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively.
 
           # 4. Join anonymous instances whose '(' sits on the next line.
+          #    NOTE: this script lives in a single-quoted shell string — write
+          #    perl vars as \$1, NEVER \$1 (Makefile-style escaping is wrong here).
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
-              my $m = \$1;
-              my @parts = split(/(\btable\b.*?\bendtable\b)/s, $m);
+              my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
               for (my $i = 0; $i < @parts; $i += 2) {
-                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
+                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
               }
               join("", @parts);
             }gsex;
@@ -284,7 +285,7 @@ jobs:
                    "|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)$"
             }
             {
-              line = \$0
+              line = $0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
