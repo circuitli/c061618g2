@@ -323,10 +323,10 @@ jobs:
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
 
           # 6. PRE-FLIGHT: dump the UDP headers so the port order of the models
-        #    below is printed verbatim next to the models in the log.
-        echo "=== UDP port orders (models below MUST match) ==="
-        grep -nE '^[[:space:]]*primitive' "$SRC" || echo "::warning::No primitive declarations found in $SRC — check cell naming at this PDK SHA"
-        awk '/^[[:space:]]*primitive[[:space:]]+ihp_dff_(r|sr|rs)/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 30 || true
+          #    below is printed verbatim next to the models in the log.
+          echo "=== UDP port orders (models below MUST match) ==="
+          grep -nE '^[[:space:]]*primitive' "$SRC" || echo "::warning::No primitive declarations found in $SRC — check cell naming at this PDK SHA"
+          awk '/^[[:space:]]*primitive[[:space:]]+ihp_dff_(r|sr|rs)/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 30 || true
 
           # 7. Append behavioral replacements for the deleted UDPs.
           #    VERIFY against the header dump above and the saved tables in
