@@ -266,9 +266,12 @@ jobs:
           # 4. Join anonymous instances whose '(' sits on the next line.
           #    NOTE: this script lives in a single-quoted shell string — write
           #    perl vars as \$1, NEVER \$1 (Makefile-style escaping is wrong here).
+          # 4. Join anonymous instances whose '(' sits on the next line.
+          #    Single-quoted shell string: use $1, NEVER \$1 (bash doesn't
+          #    expand inside single quotes; the backslash reaches Perl raw).
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
-              my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
+              my @parts = split(/(\btable\b.*?\bendtable\b)/s, $1);
               for (my $i = 0; $i < @parts; $i += 2) {
                 $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
               }
