@@ -23,6 +23,7 @@ concurrency:
 
 env:
   WORKCRAFT_REF: "0bd07ea1e2b9a005baefc9028cfccec7971f7019"
+  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
 
 jobs:
   workcraft:
@@ -127,8 +128,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eo pipefail
-
-          PDK_SHA="e73adb4045731ddec21634146d536380057f6a26"  # same SHA as macros.yaml
 
           # 1. Define clean workspace target directory variables
           export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
