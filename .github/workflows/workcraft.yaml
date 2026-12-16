@@ -337,7 +337,7 @@ jobs:
             echo "::warning::No netlists found — cell cross-check skipped."
           else
             CELLS=$(grep -hoE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]+[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*(#[[:space:]]*\([^)]*\)[[:space:]]*)?\(' \
-              "${SEARCH_FILES[@]}" 2>/dev/null | awk '{print \$1}' | sort -u || true)
+              "${SEARCH_FILES[@]}" 2>/dev/null | awk '{print $1}' | sort -u || true)
 
             MISSING=0
             for c in $CELLS; do
