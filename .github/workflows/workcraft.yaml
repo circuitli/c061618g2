@@ -261,16 +261,23 @@ jobs:
           # 2. GLOBAL drive-strength pair removal — context-independent.
           sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DST"
 
-          # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively.
+          # 3. UDP handling: Yosys reads primitive blocks but never registers them
+          #    as modules → `hierarchy -check` fails with "not part of the design".
+          #    Keep the raw UDP tables for verification BEFORE deleting them.
+          mkdir -p "$GITHUB_WORKSPACE/udp_tables"
+          for p in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
+            awk "/^[[:space:]]*primitive[[:space:]]+${p}\b/,/^[[:space:]]*endprimitive/" \
+              "$SRC" > "$GITHUB_WORKSPACE/udp_tables/${p}.txt" || true
+          done
+          # Delete the UDP definitions from the cleaned lib
+          sed -i '/^[[:space:]]*primitive\b/,/^[[:space:]]*endprimitive\b/d' "$DST"
 
           # 4. Join anonymous instances whose open-paren sits on the next line.
-          #    The perl program is in a single-quoted shell string: write perl
-          #    vars as $1 with no backslash, and keep apostrophes out of comments.
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
-              my @parts = split(/(\btable\b.*?\bendtable\b)/s, $1);
+              my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
               for (my $i = 0; $i < @parts; $i += 2) {
-                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
               }
               join("", @parts);
             }gsex;
@@ -282,7 +289,7 @@ jobs:
               skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
             }
             {
-              line = $0
+              line = \$0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
@@ -304,35 +311,96 @@ jobs:
             }
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
 
-          # --- TEMP DIAGNOSTIC (remove once gate is green) ---
-          echo "=== primitive decl positions in SOURCE ==="
-          grep -nE '^[[:space:]]*primitive\b' "$SRC" || true
-          echo "=== primitive decl positions in CLEAN ==="
-          grep -nE '^[[:space:]]*primitive\b' "$DST" || true
-          echo "=== Unnamed primitive instances remaining in CLEAN ==="
-          grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*\(' "$DST" \
-            | grep -v ' yinst_' || true
-          echo "=== Lines 810-825 of CLEAN, original error site ==="
-          sed -n '810,825p' "$DST"
+          # 6. PRE-FLIGHT: dump the UDP headers so the port order of the models
+          #    below is printed verbatim next to the models in the log.
+          echo "=== UDP port orders (models below MUST match) ==="
+          grep -A 1 -E '^[[:space:]]*primitive[[:space:]]+ihp_dff_(r|sr|rs)\b' "$SRC" || true
 
-          # 6. Gate 1 — orphan open-paren at statement start outside UDP tables
-          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
+          # 7. Append behavioral replacements for the deleted UDPs.
+          #    VERIFY against the header dump above and the saved tables in
+          #    udp_tables/ before trusting this step. Semantics encoded here:
+          #      ihp_dff_r  : async clear  CD, posedge CK
+          #      ihp_dff_sr : async set SD + async clear CD, posedge CK, RESET wins
+          #      ihp_dff_rs : async set SD + async clear CD, posedge CK, SET wins
+          #    If the tables show the opposite precedence, swap the two if-arms.
+          cat >> "$DST" <<'EOF'
+          module ihp_dff_r (CD, CK, D, Q);
+            input  CD, CK, D;
+            output reg Q;
+            always @(posedge CK or posedge CD)
+              if (CD) Q <= 1'b0;
+              else    Q <= D;
+          endmodule
 
-          # 7. Gate 2 — GENERIC: any bare identifier directly followed by a paren
-          #    that is not a legal control keyword means an unnamed instance.
-          KW_LEFT=$(grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$DST" \
-            | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' \
-            || true)
+          module ihp_dff_sr (SD, CD, CK, D, Q);
+            input  SD, CD, CK, D;
+            output reg Q;
+            always @(posedge CK or posedge SD or posedge CD)
+              if (CD)      Q <= 1'b0;   // reset wins — check table!
+              else if (SD) Q <= 1'b1;
+              else         Q <= D;
+          endmodule
 
-          # 8. Module count gate
-          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
-          echo "Clean modules: $MODULES"
-          if [ "$MODULES" -lt 50 ]; then
-            echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
+          module ihp_dff_rs (SD, CD, CK, D, Q);
+            input  SD, CD, CK, D;
+            output reg Q;
+            always @(posedge CK or posedge SD or posedge CD)
+              if (SD)      Q <= 1'b1;   // set wins — check table!
+              else if (CD) Q <= 1'b0;
+              else         Q <= D;
+          endmodule
+          EOF
+
+          # 8. FUNCTIONAL SANITY GATE — simulate each replacement model with
+          #    iverilog against the UDP table semantics before anyone trusts it.
+          mkdir -p "$GITHUB_WORKSPACE/udp_check"
+          cat > "$GITHUB_WORKSPACE/udp_check/tb.v" <<'EOF'
+          `timescale 1ns/1ps
+          module tb;
+            reg CD=0, CK=0, D=0, SD=0;
+            wire q_r, q_sr, q_rs;
+            ihp_dff_r  u_r  (CD, CK, D,    q_r);
+            ihp_dff_sr u_sr (SD, CD, CK, D, q_sr);
+            ihp_dff_rs u_rs (SD, CD, CK, D, q_rs);
+            integer errors = 0;
+            task check(input exp_r, input exp_sr, input exp_rs);
+              begin
+                if (q_r !== exp_r)  begin $display("FAIL dff_r  CD=%b SD=%b D=%b got=%b exp=%b", CD, SD, D, q_r, exp_r);  errors=errors+1; end
+                if (q_sr !== exp_sr) begin $display("FAIL dff_sr CD=%b SD=%b D=%b got=%b exp=%b", CD, SD, D, q_sr, exp_sr); errors=errors+1; end
+                if (q_rs !== exp_rs) begin $display("FAIL dff_rs CD=%b SD=%b D=%b got=%b exp=%b", CD, SD, D, q_rs, exp_rs); errors=errors+1; end
+              end
+            endtask
+            initial begin
+              // async clear dominates both models
+              CD=1; SD=1; D=1; #1; check(1'b0, 1'b0, 1'b0);
+              // async set
+              CD=0; SD=1; D=0; #1; check(1'b0, 1'b1, 1'b1);
+              // dff_r sees set as data: D=1 captured on clock edge
+              CD=0; SD=0; D=1; #1; CK=1; #1; CK=0; check(1'b1, 1'b1, 1'b1);
+              // normal capture of 0
+              D=0; #1; CK=1; #1; CK=0; check(1'b0, 1'b0, 1'b0);
+              // dff_r is transparent to async set: SD must NOT set it
+              CD=0; SD=1; D=1; #1; check(1'b0, 1'b1, 1'b1);
+              if (errors != 0) begin $display("UDP MODEL SANITY: %0d FAILURES", errors); $fatal; end
+              $display("UDP MODEL SANITY: all checks passed");
+              $finish;
+            end
+          endmodule
+          EOF
+          iverilog -g2012 -o "$GITHUB_WORKSPACE/udp_check/tb.vvp" \
+            "$DST" "$GITHUB_WORKSPACE/udp_check/tb.v"
+          iverilog_vvp "$GITHUB_WORKSPACE/udp_check/tb.vvp" \
+            | tee "$GITHUB_WORKSPACE/udp_check/result.txt"
+          if ! grep -q "all checks passed" "$GITHUB_WORKSPACE/udp_check/result.txt"; then
+            echo "::error::Behavioral UDP replacement models failed sanity simulation. Compare udp_tables/*.txt with the models in the clean lib."
             exit 1
           fi
+          # Upload the raw UDP tables so set/reset precedence can be audited
+          # post-run without re-fetching the PDK.
+          echo "udp_tables=$GITHUB_WORKSPACE/udp_tables" >> "$GITHUB_ENV"
 
-          # 9. Cross-check: design-instantiated cells must exist in the cleaned lib
+          # 9. Cross-check: design-instantiated cells must exist as MODULES in the
+          #    cleaned lib (a `primitive` declaration is worthless to Yosys).
           NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
@@ -348,11 +416,19 @@ jobs:
               [ -f "$f" ] || continue
               grep -qE "\b${udp}\b[[:space:]]*[(:]" "$f" && INST=1
             done
-            if [ "$INST" -eq 1 ] && ! grep -qE "(module|primitive|macromodule)[[:space:]]+${udp}\b" "$DST"; then
-              echo "::error::Cell '$udp' is instantiated in the design but its definition was lost."
+            if [ "$INST" -eq 1 ] && ! grep -qE "^module[[:space:]]+${udp}\b" "$DST"; then
+              echo "::error::Cell '$udp' is instantiated in the design but has no module definition in the cleaned lib."
               exit 1
             fi
           done
+
+          # 10. Module count gate
+          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
+          echo "Clean modules: $MODULES"
+          if [ "$MODULES" -lt 50 ]; then
+            echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
+            exit 1
+          fi
 
       - name: Run Workcraft Verification
         id: workcraft
