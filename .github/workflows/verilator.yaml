@@ -49,6 +49,8 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
+          cache: 'pip'                      
+          cache-dependency-path: test/requirements.txt
 
       - name: Install Verilator 5+
         uses: veryl-lang/setup-verilator@v1
