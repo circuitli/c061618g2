@@ -282,21 +282,28 @@ jobs:
           # 5. Name anonymous gate/module instances (tolerates optional #delay)
           awk '
             BEGIN {
-              kw = "^(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1" \
-                   "|tran|tranif0|tranif1|rtran|rtranif0|rtranif1|pullup|pulldown" \
-                   "|nmos|pmos|cmos|rcmos|rnmos|rpmos" \
-                   "|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)$"
+              skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
             }
             {
               line = $0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
-              if (head ~ kw && line ~ /\(/) {
+              if (head != "" && head !~ skip && line ~ /^\(/) {
+                # instance already unnamed: '(' directly after identifier
                 n++
                 sub(/\(/, " yinst_" n " (")
                 print
                 next
+              }
+              if (head != "" && head !~ skip && head !~ /^(input|output|inout|wire|reg|tri[01]?|wand|wor|supply[01]|parameter|localparam|integer|real|genvar|event|specify|endmodule|endprimitive|endfunction|endtask|endtable|end|else)$/) {
+                # identifier followed (possibly after newline-join) by '(' — unnamed instance
+                if (line ~ /^[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(/) {
+                  n++
+                  sub(/\(/, " yinst_" n " (")
+                  print
+                  next
+                }
               }
               print
             }
@@ -441,6 +448,13 @@ jobs:
           "$LAUNCHER_PATH" -exec "import workcraft; open -p '$TARGET_DIR'; verify" -dir "$GITHUB_WORKSPACE"
 
           echo "✅ Workcraft verification completed."
+
+      - name: Debug offending line
+        if: failure()
+        run: |
+          sed -n '1025,1040p' "$GITHUB_WORKSPACE/sg13g2_stdcell_clean.v"
+          grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$GITHUB_WORKSPACE/sg13g2_stdcell_clean.v" \
+            | grep -v ' yinst_' | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' || true
 
       - name: Set Summary Header
         if: always()
