@@ -253,6 +253,8 @@ jobs:
 
       - name: Extract and Clean IHP SG13G2 Standard Cell Library
         working-directory: ${{ github.workspace }}
+        env:
+          MACROS_DIR: ${{ github.workspace }}/macros
         run: |
           set -euo pipefail
           SRC="$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v"
@@ -306,8 +308,11 @@ jobs:
           # 6. PRE-FLIGHT: dump the UDP headers so the port order of the models
           #    below is printed verbatim next to the models in the log.
           echo "=== UDP port orders (models below MUST match) ==="
-          grep -nE '^[[:space:]]*primitive' "$SRC" || echo "::warning::No primitive declarations found in $SRC — check cell naming at this PDK SHA"
-          awk '/^[[:space:]]*primitive[[:space:]]+ihp_dff_(r|sr|rs)/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 30 || true
+          if grep -qE '^[[:space:]]*primitive' "$SRC"; then
+            awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 60 || true
+          else
+            echo "::notice::No primitive declarations found in $SRC at PDK SHA $PDK_SHA — UDP pre-flight is a no-op for this SHA."
+          fi
 
           # 9. Cross-check: every cell instantiated in the netlists must exist
           #    as a MODULE in the cleaned lib.
