@@ -275,9 +275,9 @@ jobs:
           # 3. Join anonymous instances whose open-paren sits on the next line.
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
-              my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
-              for (my $$i = 0; $$i < @parts; $i += 2) {
-                $$parts[$$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+              my @parts = split(/(\btable\b.*?\bendtable\b)/s, $1);
+              for (my $i = 0; $i < @parts; $i += 2) {
+                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
               }
               join("", @parts);
             }gsex;
