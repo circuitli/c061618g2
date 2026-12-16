@@ -282,19 +282,18 @@ jobs:
           #    never inside UDP tables (between 'table' and 'endtable').
           #    Outer s{}{} braces: the replacement CODE contains '/' chars
           #    (split(//), inner s///) that would terminate an s///e delimiter.
-          # 4. Join anonymous instances whose '(' sits on the next line
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
-              my $m = $1;
+              my $m = \$1;
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, $m);
               for (my $i = 0; $i < @parts; $i += 2) {
-                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
               }
               join("", @parts);
             }gsex;
           ' -i "$DST"
 
-          # 4. Name anonymous gate/module instances (tolerates optional #delay)
+          # 5. Name anonymous gate/module instances (tolerates optional #delay)
           awk '
             BEGIN {
               kw = "^(and|nand|or|nor|xor|xnor|not|buf|bufif0|bufif1|notif0|notif1" \
@@ -303,7 +302,7 @@ jobs:
                    "|ihp_dff_r|ihp_dff_sr|ihp_dff_rs)$"
             }
             {
-              line = $0
+              line = \$0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
@@ -323,33 +322,27 @@ jobs:
           echo "=== primitive decl positions in CLEAN ==="
           grep -nE '^[[:space:]]*primitive\b' "$DST" || true
           echo "=== Unnamed primitive instances remaining in CLEAN ==="
-          grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*(' "$DST" || true
+          grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*\(' "$DST" \
+            | grep -v ' yinst_' || true
           echo "=== Lines 810-825 of CLEAN (original error site) ==="
           sed -n '810,825p' "$DST"
 
-          # 5. Gate 1 — orphan '(' at statement start outside UDP tables
-          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "$0; exit}' "$DST" || true)
+          # 6. Gate 1 — orphan '(' at statement start outside UDP tables
+          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
 
-          # 6. Gate 2 — GENERIC: any bare identifier directly followed by '(' that
+          # 7. Gate 2 — GENERIC: any bare identifier directly followed by '(' that
           #    isn't a legal control keyword = unnamed instance. Closed keyword
           #    lists rot; this fails on whatever Yosys would fail on.
           KW_LEFT=$(grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$DST" \
             | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' \
             || true)
 
-          # 7. Module count gate (primitives count is meaningless at this SHA:
+          # 8. Module count gate (primitives count is meaningless at this SHA:
           #    grep shows 0 in both source and clean — ihp_dff_r is a module here)
           MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
-            exit 1
-          fi
-          # Only fail if WE removed primitives (unwrap mis-nesting), not if the
-          # PDK simply has none at top level.
-          if [ "$DST_PRIMS" -lt "$SRC_PRIMS" ]; then
-            echo "::error::Primitives dropped during cleaning: $SRC_PRIMS -> $DST_PRIMS."
-            grep -nE '^[[:space:]]*primitive\b' "$SRC" | head -n 20 || true
             exit 1
           fi
 
