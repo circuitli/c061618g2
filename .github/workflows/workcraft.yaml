@@ -269,7 +269,7 @@ jobs:
 
           # 2. GLOBAL drive-strength pair removal — context-independent.
           sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DST"
-          echo "stage2 no-strength: $$(grep -c 'module' "$$DST" || true) modules, $$(wc -l < "$$DST") lines"
+          echo "stage2 no-strength: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
           # 3. Join anonymous instances whose open-paren sits on the next line.
           perl -0777 -pe '
@@ -339,9 +339,9 @@ jobs:
 
             MISSING=0
             for c in $CELLS; do
-              if ! grep -qE "^module[[:space:]]+$${c}\b" "$$DST"; then
+                if ! grep -qE "^module[[:space:]]+${c}\b" "$DST"; then
                 echo "::error::Cell '$c' instantiated but not a module in the cleaned lib. Instantiated in:"
-                grep -rlE "\b$${c}\b[[:space:]]*[(:]" "$${SEARCH_FILES[@]}" 2>/dev/null || true
+                grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
                 MISSING=1
               fi
             done
@@ -350,7 +350,7 @@ jobs:
           fi
 
           # 7. Module count gate
-          MODULES=$$(grep -cE '\bmodule\b' "$$DST" || true)
+          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."

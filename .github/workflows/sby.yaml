@@ -36,6 +36,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
+
 jobs:
   formal-verification:
     runs-on: ubuntu-24.04
@@ -54,7 +57,7 @@ jobs:
         run: |
           # 1. Install ciel (the open-source IHP PDK version manager)
           python3 -m pip install ciel==2.6.1
-          python3 -m ciel ls-remote --pdk-family ihp-sg13g2
+          python3 -m ciel enable --pdk-family ihp-sg13g2 "$PDK_SHA"
 
           # 2. Automatically retrieve the latest available version hash from IHP-Open-PDK
           # This extracts the latest commit tracking string dynamically
