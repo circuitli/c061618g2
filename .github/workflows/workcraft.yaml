@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'pdk.sha'
       - '.github/workflows/workcraft.yaml'
 
   workflow_run:
@@ -18,12 +19,11 @@ on:
 # CONCURRENCY MANAGER (Cancels excessive outdated runs)
 # =========================================================================
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
   WORKCRAFT_REF: "0bd07ea1e2b9a005baefc9028cfccec7971f7019"
-  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
 
 jobs:
   workcraft:
@@ -32,7 +32,7 @@ jobs:
     # Grant explicit API permission to read actions history and list artifacts
     permissions:
       actions: read
-      #contents: read
+      contents: read
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
@@ -41,6 +41,13 @@ jobs:
           submodules: recursive
           # 2. Prevent stale build snapshots from sticking around
           clean: true 
+
+      - name: Read PDK pin
+        id: pdk
+        run: |
+          PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
+          echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
 
       # 🔍 1. RESOLVE RUN ID + DIAGNOSE ARTIFACT PRESENCE (no more blind exit 1)
       - name: Resolve Macro Run ID
@@ -77,22 +84,22 @@ jobs:
             echo "have_macros=true" >> "$GITHUB_OUTPUT"
           fi
                 
-      # 📦 2. DOWNLOAD (now guaranteed non-empty; real errors surface)
+      # 📦 2. DOWNLOAD (skipped entirely when the resolver said macro-less)
       - name: Download Precompiled Macro Artifacts
+        if: steps.resolve-id.outputs.have_macros == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ steps.resolve-id.outputs.run_id }}
         run: |
           set -eo pipefail
-          echo "Downloading macro artifacts from run: $RUN_ID"
-          gh run download "$RUN_ID" --name precompiled-macros --dir macros/
-          # Fail loudly if the tree is empty despite a successful download
-          if [ -z "$(ls -A macros/)" ]; then
-            echo "::error::Downloaded macros/ is empty."
-            exit 1
+          if gh run download "$RUN_ID" --name precompiled-macros --dir macros/ 2>/dev/null \
+             && [ -n "$(ls -A macros/ 2>/dev/null)" ]; then
+            echo "Loaded precompiled macros:"
+            ls -R macros/
+          else
+            echo "::notice::'precompiled-macros' not available — continuing without macros."
+            rm -rf macros/
           fi
-          echo "Loaded precompiled macros:"
-          ls -R macros/
 
        # 🔍 1. EXTRACT RUN ID (Handles manual buttons natively)
       - name: Resolve GDS Run ID
@@ -103,21 +110,23 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             echo "run_id=${{ github.event.workflow_run.id }}" >> $GITHUB_OUTPUT
           else
-            # Finds the absolute latest successful macros workflow run ID natively via GitHub CLI
-            LATEST_GDS=$(gh run list --workflow="gds.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId')
+            LATEST_GDS=$(gh run list --workflow="gds.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId' || true)
             echo "run_id=$LATEST_GDS" >> $GITHUB_OUTPUT
           fi
 
-      # 📦 2. SAFE GITHUB ARTIFACT DOWNLOADER (Bypasses v4 run-id 404 bugs)
       - name: Download GDS Artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ steps.gds-resolve-id.outputs.run_id }}
         run: |
           set -eo pipefail
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::No successful gds run with a 'tt_submission' artifact found."
+            exit 1
+          fi
           COUNT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
-                    --jq '[.artifacts[] | select(.name=="tt_submission")] | length')
-          if [ "$COUNT" -eq 0 ]; then
+                    --jq '[.artifacts[] | select(.name=="tt_submission")] | length' || true)
+          if [ -z "$COUNT" ] || [ "$COUNT" -eq 0 ]; then
             echo "::error::Run $RUN_ID has no 'tt_submission' artifact."
             exit 1
           fi
@@ -126,6 +135,7 @@ jobs:
       - name: Fetch and Link IHP PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
         run: |
           set -eo pipefail
 
@@ -168,15 +178,6 @@ jobs:
         uses: YosysHQ/setup-oss-cad-suite@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Native download step: extracts the 'runs/' directory tree perfectly intact
-      - name: Download GDS Netlist Artifacts
-        if: false
-        uses: actions/download-artifact@v8
-        with:
-          # Explicitly use the global workspace variable to anchor the directory path
-          path: ${{ github.workspace }}/gds_drop/
-          merge-multiple: true # Prevents v4 from creating an extra nested sub-folder
 
       - name: Setup Java Runtime Environment
         uses: actions/setup-java@v5
@@ -375,9 +376,13 @@ jobs:
           echo "🎯 Found macros: $MACRO_FILES"
 
           echo "🔎 Locating the netlist file inside downloaded artifacts..."
-          NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*_final.v" -print -quit)
+          NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -printf '%s %p\n' | sort -rn | sed -n '1s/^[0-9]* //p' || true)
           if [ -z "$NETLIST_FILE" ]; then
             NETLIST_FILE=$(find "${TARGET_DIR}" -type f -name "*.v" -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+          fi
+          if [ -z "$NETLIST_FILE" ]; then
+            echo "::error::No Verilog netlist found in $TARGET_DIR (expected *_final.v)."
+            exit 1
           fi
           echo "🎯 Found Target Netlist: $NETLIST_FILE"
 

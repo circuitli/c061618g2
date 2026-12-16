@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'pdk.sha'
       - 'src/**'
       - 'test/**'
       - 'info.yaml'
@@ -21,23 +22,28 @@ on:
 # CONCURRENCY MANAGER (Cancels excessive outdated runs)
 # =========================================================================
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
-env:
-  # Single source of truth — MUST match test.yaml / workcraft.yaml / sby.yaml
-  # and MUST be a SHA that exists in ciel-releases (from `ciel ls-remote`).
-  PDK_SHA: "e73adb4045731ddec21634146d536380057f6a26"
 
 jobs:
   test:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive  
+
+      - name: Read PDK pin
+        id: pdk
+        run: |
+          PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
+          echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
           
       # 🔍 1. EXTRACT RUN ID (Handles manual buttons natively)
       - name: Resolve Macro Run ID
@@ -45,24 +51,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -eo pipefail
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            echo "run_id=${{ github.event.workflow_run.id }}" >> $GITHUB_OUTPUT
+            RUN_ID="${{ github.event.workflow_run.id }}"
           else
-            # Finds the absolute latest successful macros workflow run ID natively via GitHub CLI
-          LATEST_ID=$(gh run list --workflow="macros.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId' || true)
-          echo "run_id=$LATEST_ID" >> $GITHUB_OUTPUT
+            RUN_ID=$(gh run list --workflow="macros.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId' || true)
           fi
 
-        # 📦 2. SAFE GITHUB ARTIFACT DOWNLOADER (Bypasses v4 run-id 404 bugs)
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::notice::No successful 'macros' run found — proceeding macro-less."
+            echo "have_macros=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+          COUNT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
+                    --jq '[.artifacts[] | select(.name=="precompiled-macros")] | length' || true)
+          if [ -z "$COUNT" ] || [ "$COUNT" -eq 0 ]; then
+            echo "::notice::Run $RUN_ID has no 'precompiled-macros' artifact (expired or empty) — proceeding macro-less."
+            echo "have_macros=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have_macros=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download Precompiled Macro Artifacts
+        if: steps.resolve-id.outputs.have_macros == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ steps.resolve-id.outputs.run_id }}
         run: |
-          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
-            echo "::notice::No macros run — building without user macros."
-            exit 0
-          fi
+          set -eo pipefail
           if gh run download "$RUN_ID" --name precompiled-macros --dir macros/ 2>/dev/null \
              && [ -n "$(ls -A macros/ 2>/dev/null)" ]; then
             echo "Loaded precompiled macros:"
@@ -96,7 +114,7 @@ jobs:
           python3 -m pip install ciel==2.6.1
 
           # 2. Pull the manifest-pinned PDK (same SHA as every other workflow)
-          python3 -m ciel enable --pdk-family ihp-sg13g2 "$PDK_SHA"
+          python3 -m ciel enable --pdk-family ihp-sg13g2 "${{ steps.pdk.outputs.PDK_SHA }}"
 
           # 3. Create the flat path layout expected by LibreLane / the Makefile
           mkdir -p /home/runner/pdk
