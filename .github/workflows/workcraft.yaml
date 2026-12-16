@@ -251,6 +251,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           MACROS_DIR: ${{ github.workspace }}/macros
+          PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
         run: |
           set -euo pipefail
           SRC="$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v"
