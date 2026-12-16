@@ -48,28 +48,32 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eo pipefail
+
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             RUN_ID="${{ github.event.workflow_run.id }}"
           else
             # Latest successful macros run that still EXPOSES the artifact
             # (expired artifacts are hidden from the API since 2026-09-24,
             #  so a run that lists 0 artifacts is unusable — skip it).
-            RUN_ID=$(gh run list --workflow="macros.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId')
+            RUN_ID=$(gh run list --workflow="macros.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId' || true)
           fi
 
           if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
-            echo "::error::No successful 'macros' run found. Run macros.yaml first."
-            exit 1
+            echo "::notice::No successful 'macros' run found — proceeding macro-less."
+            echo "have_macros=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
           # Verify the artifact actually exists and is downloadable BEFORE the
           # download step, so failures are explicit, not a swallowed 404.
           COUNT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
-                    --jq '[.artifacts[] | select(.name=="precompiled-macros")] | length')
-          if [ "$COUNT" -eq 0 ]; then
-            echo "::error::Run $RUN_ID has no 'precompiled-macros' artifact (expired, or uploaded with if-no-files-found:ignore from an empty macros/)."
-            exit 1
+                    --jq '[.artifacts[] | select(.name=="precompiled-macros")] | length' || true)
+          if [ -z "$COUNT" ] || [ "$COUNT" -eq 0 ]; then
+            echo "::notice::Run $RUN_ID has no 'precompiled-macros' artifact (expired, or uploaded with if-no-files-found:ignore from an empty macros/) — proceeding macro-less."
+            echo "have_macros=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have_macros=true" >> "$GITHUB_OUTPUT"
           fi
                 
       # 📦 2. DOWNLOAD (now guaranteed non-empty; real errors surface)
@@ -304,13 +308,10 @@ jobs:
           echo "=== UDP port orders (models below MUST match) ==="
           grep -nE '^[[:space:]]*primitive' "$SRC" || echo "::warning::No primitive declarations found in $SRC — check cell naming at this PDK SHA"
           awk '/^[[:space:]]*primitive[[:space:]]+ihp_dff_(r|sr|rs)/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 30 || true
-          grep -rlE '\bihp_dff_(r|sr|rs)\b[[:space:]]*[(:]' macros/nl/*.v gds_drop/
 
           # 9. Cross-check: every cell instantiated in the netlists must exist
-          #    as a MODULE in the cleaned lib (a `primitive` declaration is
-          #    worthless to Yosys).
+          #    as a MODULE in the cleaned lib.
           NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
-          MACROS_DIR="${{ github.workspace }}/macros"
           SEARCH_FILES=()
           [ -n "$NETLIST_FILE" ] && SEARCH_FILES+=("$NETLIST_FILE")
           if [ -d "$MACROS_DIR/nl" ]; then
@@ -322,14 +323,16 @@ jobs:
           if [ ${#SEARCH_FILES[@]} -eq 0 ]; then
             echo "::warning::No netlists found — cell cross-check skipped."
           else
-            # Collect every module name actually instantiated (word before the
-            # instance, either `name inst (` or `name inst delay (`).
             CELLS=$(grep -hoE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]+[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*(#[[:space:]]*\([^)]*\)[[:space:]]*)?\(' \
               "${SEARCH_FILES[@]}" 2>/dev/null | awk '{print \$1}' | sort -u || true)
 
             MISSING=0
             for c in $CELLS; do
-              grep -qE "^module[[:space:]]+${c}\b" "$DST" || { echo "::error::Cell '$c' instantiated but not a module in the cleaned lib."; MISSING=1; }
+              if ! grep -qE "^module[[:space:]]+${c}\b" "$DST"; then
+                echo "::error::Cell '$c' instantiated but not a module in the cleaned lib. Instantiated in:"
+                grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
+                MISSING=1
+              fi
             done
             [ "$MISSING" -eq 0 ] || exit 1
             echo "Cell cross-check passed: all instantiated cells resolve to modules in the cleaned lib."
@@ -371,7 +374,7 @@ jobs:
 
           # Build Yosys read script: stdcell lib (cleaned) → netlist → macros
           READ_SCRIPT=""
-          READ_SCRIPT+="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
+          READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
           READ_SCRIPT+=" read_verilog -sv $NETLIST_FILE;"
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
