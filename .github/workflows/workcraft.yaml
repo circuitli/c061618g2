@@ -263,12 +263,9 @@ jobs:
 
           # 3. DO NOT strip primitive/endprimitive — Yosys parses UDPs natively.
 
-          # 4. Join anonymous instances whose '(' sits on the next line.
-          #    NOTE: this script lives in a single-quoted shell string — write
-          #    perl vars as \$1, NEVER \$1 (Makefile-style escaping is wrong here).
-          # 4. Join anonymous instances whose '(' sits on the next line.
-          #    Single-quoted shell string: use $1, NEVER \$1 (bash doesn't
-          #    expand inside single quotes; the backslash reaches Perl raw).
+          # 4. Join anonymous instances whose open-paren sits on the next line.
+          #    The perl program is in a single-quoted shell string: write perl
+          #    vars as $1 with no backslash, and keep apostrophes out of comments.
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, $1);
@@ -279,7 +276,7 @@ jobs:
             }gsex;
           ' -i "$DST"
 
-          # 5. Name anonymous gate/module instances (tolerates optional #delay)
+          # 5. Name anonymous gate/module instances, tolerating optional delay
           awk '
             BEGIN {
               skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
@@ -290,14 +287,12 @@ jobs:
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
               if (head != "" && head !~ skip && line ~ /^\(/) {
-                # instance already unnamed: '(' directly after identifier
                 n++
                 sub(/\(/, " yinst_" n " (")
                 print
                 next
               }
               if (head != "" && head !~ skip && head !~ /^(input|output|inout|wire|reg|tri[01]?|wand|wor|supply[01]|parameter|localparam|integer|real|genvar|event|specify|endmodule|endprimitive|endfunction|endtask|endtable|end|else)$/) {
-                # identifier followed (possibly after newline-join) by '(' — unnamed instance
                 if (line ~ /^[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(/) {
                   n++
                   sub(/\(/, " yinst_" n " (")
@@ -317,14 +312,14 @@ jobs:
           echo "=== Unnamed primitive instances remaining in CLEAN ==="
           grep -nE '^[[:space:]]*(and|nand|or|nor|xor|xnor|not|buf|bufif[01]|notif[01]|tran(if[01])?|rtran(if[01])?|pull(up|down)|(r?nmos|r?pmos|r?cmos)|ihp_dff_r[ds]?)\b[[:space:]]*\(' "$DST" \
             | grep -v ' yinst_' || true
-          echo "=== Lines 810-825 of CLEAN (original error site) ==="
+          echo "=== Lines 810-825 of CLEAN, original error site ==="
           sed -n '810,825p' "$DST"
 
-          # 6. Gate 1 — orphan '(' at statement start outside UDP tables
-          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "$0; exit}' "$DST" || true)
+          # 6. Gate 1 — orphan open-paren at statement start outside UDP tables
+          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
 
-          # 7. Gate 2 — GENERIC: any bare identifier directly followed by '(' that
-          #    isn't a legal control keyword = unnamed instance.
+          # 7. Gate 2 — GENERIC: any bare identifier directly followed by a paren
+          #    that is not a legal control keyword means an unnamed instance.
           KW_LEFT=$(grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$DST" \
             | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' \
             || true)
