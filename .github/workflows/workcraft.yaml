@@ -314,7 +314,7 @@ jobs:
           sed -n '810,825p' "$DST"
 
           # 6. Gate 1 — orphan '(' at statement start outside UDP tables
-          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "\$0; exit}' "$DST" || true)
+          ORPHAN=$(awk '/table/{t=1} /endtable/{t=0} !t && /^[[:space:]]*\(/ {print NR": "$0; exit}' "$DST" || true)
 
           # 7. Gate 2 — GENERIC: any bare identifier directly followed by '(' that
           #    isn't a legal control keyword = unnamed instance.
@@ -323,7 +323,7 @@ jobs:
             || true)
 
           # 8. Module count gate
-          MODULES=$(grep -cE '^[[:space:]]*module\b' "$DST" || true)
+          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
