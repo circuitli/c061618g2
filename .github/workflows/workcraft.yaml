@@ -265,6 +265,19 @@ jobs:
           echo "src bytes: $(wc -c < "$SRC")"
           echo "stage0 raw: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
+          # 0b. The stdcell lib is NOT self-contained: dfrbp-class cells
+          #     instantiate ihp_dff_* models defined in a sibling file.
+          #     Locate and concatenate every file that declares ihp_* modules.
+          DFF_FILES=$(grep -l '^[[:space:]]*module ihp_' \
+            "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/"*.v || true)
+          if [ -n "$DFF_FILES" ]; then
+            echo "=== ihp_* definitions found in: ==="
+            echo "$DFF_FILES"
+            cat $DFF_FILES > ./sg13g2_dff_raw.v
+          else
+            echo "::warning::No file in libs.ref declares ihp_* modules — dfrbp cells will be blackboxed."
+          fi
+
           # 1. Strip specify blocks
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
           echo "stage1 no-specify: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
@@ -314,6 +327,61 @@ jobs:
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
           echo "stage4 awk-name: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
+          # 4'. Apply the SAME cleaning to the ihp_* DFF file (if found), then
+          #     self-parse it. It may contain UDP primitives — the table/endtable
+          #     split guard in stage 3 is load-bearing here.
+          if [ -f ./sg13g2_dff_raw.v ]; then
+            DFF="./sg13g2_dff_clean.v"
+            cp ./sg13g2_dff_raw.v "$DFF"
+            sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DFF"
+            sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DFF"
+            perl -0777 -pe '
+              s{(\bmodule\b.*?\bendmodule\b)}{
+                my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
+                for (my $$i = 0; $$i < @parts; $i += 2) {
+                  $$parts[$$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+                }
+                join("", @parts);
+              }gsex;
+            ' -i "$DFF"
+            # Same anonymous-instance naming as stage 4 (share via a small awk
+            # invocation identical to the one above, pointed at $DFF).
+            awk '
+              BEGIN {
+                skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
+              }
+              {
+                line = $0
+                gsub(/^[[:space:]]+/, "", line)
+                split(line, a, /[^A-Za-z0-9_$]/)
+                head = a[1]
+                if (head != "" && head !~ skip && line ~ /^\(/) {
+                  n++
+                  sub(/\(/, " yinst_" n " (")
+                  print
+                  next
+                }
+                if (head != "" && head !~ skip && head !~ /^(input|output|inout|wire|reg|tri[01]?|wand|wor|supply[01]|parameter|localparam|integer|real|genvar|event|specify|endmodule|endprimitive|endfunction|endtask|endtable|end|else)$/) {
+                  if (line ~ /^[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(/) {
+                    n++
+                    sub(/\(/, " yinst_" n " (")
+                    print
+                    next
+                  }
+                }
+                print
+              }
+            ' "$DFF" > "$DFF.tmp" && mv "$DFF.tmp" "$DFF"
+
+            echo "=== Yosys DFF-file self-parse pre-flight ==="
+            if ! yosys -p "read_verilog -formal $DFF" > yosys_dff_selfcheck.log 2>&1; then
+              echo "::error::Cleaned ihp_* DFF lib does not parse cleanly:"
+              tail -n 40 yosys_dff_selfcheck.log || true
+              exit 1
+            fi
+            echo "✅ DFF lib self-parse clean ($(grep -c '^[[:space:]]*module' "$DFF" || true) modules)."
+          fi
+
           # 4b. DIAGNOSTIC B: targeted survival probe.
           echo "=== Targeted survival probe (must match SRC count at every stage) ==="
           for probe in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
@@ -327,11 +395,13 @@ jobs:
             fi
           done
 
-          # 4c. DIAGNOSTIC C: Yosys self-parse of the cleaned lib. Fails fast HERE,
-          #     with the exact module name, instead of mid-Workcraft after clone/GDS/Gradle.
-          #     Catches missing lib-internal cells the netlist cross-check cannot see.
-          echo "=== Yosys lib self-parse pre-flight ==="
-          if ! yosys -p "read_verilog -formal $DST; hierarchy -check" > yosys_lib_selfcheck.log 2>&1; then
+          # 4c. DIAGNOSTIC C: Yosys self-parse of the FULL lib — read the DFF
+          #     file first, then the stdcell lib, so ihp_dff_* references resolve.
+          echo "=== Yosys lib self-parse pre-flight (with ihp_* definitions) ==="
+          YS_SCRIPT=""
+          [ -f ./sg13g2_dff_clean.v ] && YS_SCRIPT="read_verilog -formal ./sg13g2_dff_clean.v; "
+          YS_SCRIPT+="read_verilog -formal $DST; hierarchy -check"
+          if ! yosys -p "$YS_SCRIPT" > yosys_lib_selfcheck.log 2>&1; then
             echo "::error::Cleaned stdcell lib does not parse cleanly (see log):"
             tail -n 40 yosys_lib_selfcheck.log || true
             exit 1
@@ -342,16 +412,21 @@ jobs:
           } || true
           echo "✅ Lib self-parse clean."
 
-          # 5. PRE-FLIGHT: dump UDP headers if any exist (no-op at this PDK SHA).
+          # 5. PRE-FLIGHT: dump UDP headers if any exist (no-op in sg13g2_stdcell.v;
+          #    NOT guaranteed no-op for the ihp_* DFF file).
           echo "=== UDP port orders (models below MUST match) ==="
           if grep -qE '^[[:space:]]*primitive' "$SRC"; then
             awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 60 || true
           else
             echo "::notice::No primitive declarations found in $SRC at PDK SHA $PDK_SHA — UDP pre-flight is a no-op for this SHA."
           fi
+          if [ -f ./sg13g2_dff_raw.v ] && grep -qE '^[[:space:]]*primitive' ./sg13g2_dff_raw.v; then
+            echo "--- UDPs in ihp_* DFF file ---"
+            awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' ./sg13g2_dff_raw.v | head -n 60 || true
+          fi
 
           # 6. Cross-check: every cell instantiated in the netlists must exist
-          #    as a MODULE in the cleaned lib.
+          #    as a MODULE in the cleaned lib (stdcell + ihp_* DFF files).
           NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           SEARCH_FILES=()
           [ -n "$NETLIST_FILE" ] && SEARCH_FILES+=("$NETLIST_FILE")
@@ -365,22 +440,23 @@ jobs:
             echo "::warning::No netlists found — cell cross-check skipped."
           else
             CELLS=$(grep -hoE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]+[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*(#[[:space:]]*\([^)]*\)[[:space:]]*)?\(' \
-              "${SEARCH_FILES[@]}" 2>/dev/null | awk '{print $1}' | sort -u || true)
+              "${SEARCH_FILES[@]}" 2>/dev/null | awk '{print \$1}' | sort -u || true)
 
             MISSING=0
             for c in $CELLS; do
-                if ! grep -qE "^module[[:space:]]+${c}\b" "$DST"; then
-                echo "::error::Cell '$c' instantiated but not a module in the cleaned lib. Instantiated in:"
-                grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
+                if ! grep -qE "^module[[:space:]]+$${c}\b" "$$DST" \
+                && { [ ! -f ./sg13g2_dff_clean.v ] || ! grep -qE "^module[[:space:]]+${c}\b" ./sg13g2_dff_clean.v; }; then
+                echo "::error::Cell '$c' instantiated but not a module in the cleaned libs. Instantiated in:"
+                grep -rlE "\b$${c}\b[[:space:]]*[(:]" "$${SEARCH_FILES[@]}" 2>/dev/null || true
                 MISSING=1
               fi
             done
             [ "$MISSING" -eq 0 ] || exit 1
-            echo "Cell cross-check passed: all instantiated cells resolve to modules in the cleaned lib."
+            echo "Cell cross-check passed: all instantiated cells resolve to modules in the cleaned libs."
           fi
 
           # 7. Module count gate
-          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
+          MODULES=$$(grep -cE '\bmodule\b' "$$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
