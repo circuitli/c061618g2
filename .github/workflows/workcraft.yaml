@@ -277,8 +277,7 @@ jobs:
             s{(\bmodule\b.*?\bendmodule\b)}{
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
               for (my $i = 0; $i < @parts; $i += 2) {
-                $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/\$1 (/g;
-              }
+              $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;              }
               join("", @parts);
             }gsex;
           ' -i "$DST"
@@ -289,7 +288,7 @@ jobs:
               skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
             }
             {
-              line = \$0
+              line = $0
               gsub(/^[[:space:]]+/, "", line)
               split(line, a, /[^A-Za-z0-9_$]/)
               head = a[1]
@@ -389,7 +388,7 @@ jobs:
           EOF
           iverilog -g2012 -o "$GITHUB_WORKSPACE/udp_check/tb.vvp" \
             "$DST" "$GITHUB_WORKSPACE/udp_check/tb.v"
-          iverilog_vvp "$GITHUB_WORKSPACE/udp_check/tb.vvp" \
+          vvp "$GITHUB_WORKSPACE/udp_check/tb.vvp" \
             | tee "$GITHUB_WORKSPACE/udp_check/result.txt"
           if ! grep -q "all checks passed" "$GITHUB_WORKSPACE/udp_check/result.txt"; then
             echo "::error::Behavioral UDP replacement models failed sanity simulation. Compare udp_tables/*.txt with the models in the clean lib."
