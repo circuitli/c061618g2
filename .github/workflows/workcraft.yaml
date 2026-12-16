@@ -184,6 +184,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Ensure Workcraft Build Directory
+        run: mkdir -p /home/runner/workcraft-src
+
       # Restore BEFORE building; path is outside the workspace so
       # `clean: true` on checkout can't delete it.
       - name: Cache Workcraft Build Artifacts
