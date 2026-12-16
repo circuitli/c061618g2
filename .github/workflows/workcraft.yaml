@@ -260,23 +260,34 @@ jobs:
           DST="./sg13g2_stdcell_clean.v"
           cp "$SRC" "$DST"
 
+          # 0. Sanity-check the SOURCE before any mutation: a truncated or
+          #    symlink-broken copy explains "collapsed to 0" better than cleaning.
+          echo "=== Source file sanity ==="
+          ls -laL "$SRC"
+          echo "src bytes: $(wc -c < "$SRC")"
+          echo "stage0 raw: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
+
           # 1. Strip specify blocks
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
+          echo "stage1 no-specify: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
           # 2. GLOBAL drive-strength pair removal — context-independent.
           sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DST"
+          echo "stage2 no-strength: $$(grep -c 'module' "$$DST" || true) modules, $$(wc -l < "$$DST") lines"
 
-          # 4. Join anonymous instances whose open-paren sits on the next line.
+          # 3. Join anonymous instances whose open-paren sits on the next line.
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
               my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
-              for (my $i = 0; $i < @parts; $i += 2) {
-              $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;              }
+              for (my $$i = 0; $$i < @parts; $i += 2) {
+                $$parts[$$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+              }
               join("", @parts);
             }gsex;
           ' -i "$DST"
+          echo "stage3 perl-join: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 5. Name anonymous gate/module instances, tolerating optional delay
+          # 4. Name anonymous gate/module instances, tolerating optional delay
           awk '
             BEGIN {
               skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
@@ -303,9 +314,9 @@ jobs:
               print
             }
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
+          echo "stage4 awk-name: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 6. PRE-FLIGHT: dump the UDP headers so the port order of the models
-          #    below is printed verbatim next to the models in the log.
+          # 5. PRE-FLIGHT: dump UDP headers if any exist (no-op at this PDK SHA).
           echo "=== UDP port orders (models below MUST match) ==="
           if grep -qE '^[[:space:]]*primitive' "$SRC"; then
             awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 60 || true
@@ -313,7 +324,7 @@ jobs:
             echo "::notice::No primitive declarations found in $SRC at PDK SHA $PDK_SHA — UDP pre-flight is a no-op for this SHA."
           fi
 
-          # 9. Cross-check: every cell instantiated in the netlists must exist
+          # 6. Cross-check: every cell instantiated in the netlists must exist
           #    as a MODULE in the cleaned lib.
           NETLIST_FILE=$(find "${{ github.workspace }}/gds_drop" -type f -name "*_final.v" -print -quit || true)
           SEARCH_FILES=()
@@ -332,9 +343,9 @@ jobs:
 
             MISSING=0
             for c in $CELLS; do
-              if ! grep -qE "^module[[:space:]]+${c}\b" "$DST"; then
+              if ! grep -qE "^module[[:space:]]+$${c}\b" "$$DST"; then
                 echo "::error::Cell '$c' instantiated but not a module in the cleaned lib. Instantiated in:"
-                grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
+                grep -rlE "\b$${c}\b[[:space:]]*[(:]" "$${SEARCH_FILES[@]}" 2>/dev/null || true
                 MISSING=1
               fi
             done
@@ -342,8 +353,8 @@ jobs:
             echo "Cell cross-check passed: all instantiated cells resolve to modules in the cleaned lib."
           fi
 
-          # 10. Module count gate
-          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
+          # 7. Module count gate
+          MODULES=$$(grep -cE '\bmodule\b' "$$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
