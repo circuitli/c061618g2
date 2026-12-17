@@ -360,13 +360,14 @@ jobs:
                 inprim && /;/ { print buf; exit }
               ' ./sg13g2_dff_raw.v \
                 | sed -E 's/.*primitive[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*\(//; s/\);.*//' \
+                | tr '[:upper:]' '[:lower:]' \
                 | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//')
               echo "primitive $c ports: $PORTS"
               case "$c:$PORTS" in
-                "ihp_dff_r:Q, V, CLK, D, R, XCR")     ;;
-                "ihp_dff_s:Q, V, CLK, D, S, XCR")     ;;
-                "ihp_dff_sr_0:Q, V, CLK, D, S, R, XCR") ;;
-                "ihp_dff_sr_1:Q, V, CLK, D, S, R, XCR") ;;
+                "ihp_dff_r:q, v, clk, d, r, xcr")       ;;
+                "ihp_dff_s:q, v, clk, d, s, xcr")       ;;
+                "ihp_dff_sr_0:q, v, clk, d, s, r, xcr") ;;
+                "ihp_dff_sr_1:q, v, clk, d, s, r, xcr") ;;
                 *)
                   echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
                   exit 1
