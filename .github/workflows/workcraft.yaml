@@ -727,7 +727,7 @@ jobs:
           else
             echo "⚠️ No generated launcher — invoking Console directly from jars"
             java -cp "$CLASSPATH" org.workcraft.Console -nogui \
-              "-exec:import workcraft; open -p '$TARGET_DIR'; verify" \
+              "-exec:importPackage(workcraft); open -p '$TARGET_DIR'; verify; exit()" \
               "-dir:$GITHUB_WORKSPACE"
           fi
 
