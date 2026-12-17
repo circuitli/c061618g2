@@ -713,20 +713,22 @@ jobs:
             fi
           done < <(find . -maxdepth 4 -type f -name "workcraft" -perm /a+x 2>/dev/null)
 
-          if [ -z "$LAUNCHER_PATH" ]; then
-            echo "⚠️ No generated standalone script found. Falling back to template wrapper."
-            LAUNCHER_PATH="./dist/template/linux/workcraft"
-          fi
-          echo "🚀 Using launcher path: $LAUNCHER_PATH"
-          chmod +x "$LAUNCHER_PATH"
-
-          echo "🏗️ Mapping full JVM Classpath across all project modules..."
           CLASSPATH=$(find . -type f -name "*.jar" | tr '\n' ':')
 
           export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
           echo "Using JAVA_HOME: ${JAVA_HOME}"
 
-          "$LAUNCHER_PATH" -exec "import workcraft; open -p '$TARGET_DIR'; verify" -dir "$GITHUB_WORKSPACE"
+          EXEC_ARGS="-exec import workcraft'; open -p '$TARGET_DIR'; verify' -dir $GITHUB_WORKSPACE"
+
+          if [ -n "$LAUNCHER_PATH" ]; then
+            echo "🚀 Using launcher path: $LAUNCHER_PATH"
+            chmod +x "$LAUNCHER_PATH"
+            "$LAUNCHER_PATH" -exec "import workcraft; open -p '$TARGET_DIR'; verify" -dir "$GITHUB_WORKSPACE"
+          else
+            echo "⚠️ No generated launcher — invoking Console directly from jars"
+            java -cp "$CLASSPATH" org.workcraft.Console \
+              -exec "import workcraft; open -p '$TARGET_DIR'; verify" -dir "$GITHUB_WORKSPACE"
+          fi
 
           echo "✅ Workcraft verification completed."
 
