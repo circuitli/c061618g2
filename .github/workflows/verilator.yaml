@@ -61,12 +61,35 @@ jobs:
         run: |
           pip install -r test/requirements.txt
 
+      - name: Verify Verilator coverage flag is present
+        run: |
+          set -euo pipefail
+          if grep -q -- '--coverage' test/Makefile test/*.py 2>/dev/null; then
+            echo "✅ --coverage found in test/Makefile or test/*.py"
+          else
+            echo "::error::Verilator '--coverage' flag not found in test/Makefile or test/*.py — no coverage.dat will be produced. Add it to the Verilator compile args (COMPILE_ARGS / verilator.compile_args)."
+            exit 1
+          fi
+
       - name: Execute Verilator Simulation (with coverage)
         run: |
           set -o pipefail
           cd test
+          make clean 2>/dev/null || true
           make SIM=verilator \
             2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
+
+      - name: Fail loudly if no coverage database was produced
+        if: always()
+        run: |
+          set -euo pipefail
+          COV_FILES=$(find test -name 'coverage.dat' -size +0 2>/dev/null || true)
+          if [ -z "$COV_FILES" ]; then
+            echo "::error::Sim succeeded but no non-empty coverage.dat anywhere under test/ — the model was almost certainly compiled without --coverage (or crashed before \$finish). Check verilator_run.log and the sim_build path."
+            exit 1
+          fi
+          echo "Coverage databases found:"
+          echo "$COV_FILES"
 
       - name: Merge and Annotate Coverage
         if: always()
