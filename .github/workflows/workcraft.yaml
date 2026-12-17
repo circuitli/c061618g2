@@ -495,9 +495,9 @@ jobs:
                 "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
                 'endmodule'
               printf '%s\n' \
-                '# Approximation: the _err UDPs model X-injection on clock' \
-                '# transitions to X; formal verification does not consume them' \
-                '# as timing models.' \
+                '// Approximation: the _err UDPs model X-injection on clock' \
+                '// transitions to X; formal verification does not consume them' \
+                '// as timing models.' \
                 'module ihp_dff_err (Q, CLK, D);' \
                 '  output Q;' \
                 '  input CLK, D;' \
