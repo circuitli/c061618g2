@@ -191,8 +191,8 @@ jobs:
             # Authoritative numbers come from coverage.info (LCOV, stable format).
             # Line format: C<count> file:line  → C0 = uncovered.
             if [ -f test/coverage.info ]; then
-              TOTAL=$(grep -cE '^C' test/coverage.info || true)
-              HIT=$(grep -cE '^C[1-9]' test/coverage.info || true)
+              TOTAL=$(grep -cE '^DA:' test/coverage.info || true)
+              HIT=$(grep -cE '^DA:[0-9]+,[1-9][0-9]*' test/coverage.info || true)
               if [ "${TOTAL:-0}" -gt 0 ]; then
                 PCT=$(awk "BEGIN{printf \"%.1f\", 100*$HIT/$TOTAL}")
                 echo "covered/instrumented: **$HIT/$TOTAL** ($PCT%)" >> $GITHUB_STEP_SUMMARY
