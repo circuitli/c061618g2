@@ -76,10 +76,9 @@ jobs:
             echo "::warning::No coverage.dat produced — sim may have crashed before \$finish."
             exit 0
           fi
-          # Consolidated coverage database + human-readable text report
           verilator_coverage --write-info test/coverage.info $COV_FILES
           verilator_coverage --write test/coverage_merged.dat $COV_FILES
-          verilator_coverage --annotate-covered test/coverage_annotated $COV_FILES
+          verilator_coverage --annotate test/coverage_annotated $COV_FILES
 
       - name: upload waveform and test results
         if: success() || failure()
