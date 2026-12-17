@@ -359,9 +359,9 @@ jobs:
               PORTS=$(echo "$HEADER" | sed -E 's/^[^=]*=[[:space:]]*//; s/\(.*$//; s/[[:space:]]+/ /g; s/^ //; s/ $//')
               echo "primitive $c ports: $PORTS"
               case "$c:$PORTS" in
-                ihp_dff_r:Q CLK D RN)    ;;
-                ihp_dff_sr:Q CLK D SN RN) ;;
-                ihp_dff_rs:Q CLK D RN SN) ;;
+                "ihp_dff_r:Q CLK D RN")    ;;
+                "ihp_dff_sr:Q CLK D SN RN") ;;
+                "ihp_dff_rs:Q CLK D RN SN") ;;
                 *)
                   echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
                   exit 1
