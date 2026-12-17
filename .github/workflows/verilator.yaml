@@ -123,7 +123,10 @@ jobs:
             rm -f coverage.info coverage_merged.dat
             exit 0
           fi
-          verilator_coverage --write coverage_merged.dat $COV_FILES_REL
+          if ! verilator_coverage --write coverage_merged.dat $COV_FILES_REL || [ ! -s coverage_merged.dat ]; then
+            echo "::error::Coverage merge failed or produced an empty file"
+            exit 1
+          fi
           verilator_coverage --annotate coverage_annotated $COV_FILES_REL
 
       - name: upload waveform and test results
