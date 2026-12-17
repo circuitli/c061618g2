@@ -42,8 +42,8 @@ jobs:
         with:
           path: test/sim_build
           key: ${{ runner.os }}-verilator-gls-cov-${{ hashFiles('test/*.py', 'src/**', 'test/Makefile') }}
-          restore-keys: |
-            ${{ runner.os }}-verilator-gls-cov-
+          # No restore-keys fallback: a prefix-only hit would restore a
+          # sim_build compiled from previous sources — silent stale coverage.
 
       - name: Set up Python Runtime
         uses: actions/setup-python@v6
@@ -85,17 +85,21 @@ jobs:
           make SIM=verilator \
             2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
 
-      - name: Fail loudly if no coverage database was produced
+      - name: Fail loudly if no line coverage was produced
         if: always()
         run: |
           set -euo pipefail
-          COV_FILES=$(find test -name 'coverage.dat' -size +0 2>/dev/null || true)
-          if [ -z "$COV_FILES" ]; then
-            echo "::error::Sim succeeded but no non-empty coverage.dat anywhere under test/ — the model was almost certainly compiled without --coverage (or crashed before \$finish). Check verilator_run.log and the sim_build path."
+          if [ ! -f test/sim_build/coverage.dat ]; then
+            echo "::error::sim_build/coverage.dat missing — model never wrote a coverage database."
             exit 1
           fi
-          echo "Coverage databases found:"
-          echo "$COV_FILES"
+          LINES=$(verilator_coverage --min-count 0 test/sim_build/coverage.dat 2>/dev/null | grep -cE '^[0-9]+ ' || true)
+          echo "Line-coverage records in raw database: $LINES"
+          if [ "$LINES" -eq 0 ]; then
+            echo "::error::coverage.dat has zero line-coverage records — model compiled without --coverage (or coverage was toggle-only). Check Vtop.mk:"
+            grep -n 'coverage' test/sim_build/Vtop.mk || true
+            exit 1
+          fi
 
       - name: Merge and Annotate Coverage
         if: always()
@@ -168,31 +172,34 @@ jobs:
 
           # 3. Coverage report (merged by the previous step)
           if [ -f test/coverage_merged.dat ]; then
+            TOTAL=$(verilator_coverage --min-count 0 test/coverage_merged.dat 2>/dev/null | grep -cE '^[0-9]+ ' || true)
+            UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null | grep -vE '^[^ ]+ +[1-9][0-9]*$' | grep -cE '^[0-9]+ ' || true)
             echo "### 📈 Verilator Coverage" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            # Aggregate counts per source file, worst first
-            COV_TABLE=$(verilator_coverage --min-count 1 test/coverage_merged.dat \
-              | awk '{print $NF, $1}' | sort -rn || true)
-            if [ -n "$COV_TABLE" ]; then
-              echo '```text' >> $GITHUB_STEP_SUMMARY
-              echo "lines hit  file" >> $GITHUB_STEP_SUMMARY
-              echo "$COV_TABLE" >> $GITHUB_STEP_SUMMARY
-              echo '```' >> $GITHUB_STEP_SUMMARY
-            fi
-            # Uncovered lines only, in a collapsible block
-            UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
-              | grep -vE '^[^ ]+ +[1-9][0-9]*$' || true)
-            if [ -n "$UNCOV" ]; then
-              echo "<details><summary>Lines with 0 coverage</summary>" >> $GITHUB_STEP_SUMMARY
-              echo "" >> $GITHUB_STEP_SUMMARY
-              echo '```text' >> $GITHUB_STEP_SUMMARY
-              echo "$UNCOV" >> $GITHUB_STEP_SUMMARY
-              echo '```' >> $GITHUB_STEP_SUMMARY
-              echo "</details>" >> $GITHUB_STEP_SUMMARY
+            echo "lines instrumented: $TOTAL, lines with 0 hits: $UNCOV" >> $GITHUB_STEP_SUMMARY
+            if [ "$TOTAL" -eq 0 ]; then
+              echo "::error::Coverage report is empty (0 instrumented lines) — not a pass." >> $GITHUB_STEP_SUMMARY
             else
-              TOTAL=$(verilator_coverage --min-count 0 test/coverage_merged.dat | wc -l)
-              UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat | grep -cE '^[^ ]+ +[1-9][0-9]*$' || true)
-              echo "lines instrumented: $TOTAL, uncovered: $UNCOV" >> $GITHUB_STEP_SUMMARY
+              COV_TABLE=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
+                | awk '{print $NF, \$1}' | sort -rn || true)
+              if [ -n "$COV_TABLE" ]; then
+                echo '```text' >> $GITHUB_STEP_SUMMARY
+                echo "lines hit  file" >> $GITHUB_STEP_SUMMARY
+                echo "$COV_TABLE" >> $GITHUB_STEP_SUMMARY
+                echo '```' >> $GITHUB_STEP_SUMMARY
+              fi
+              UNCOV_LIST=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
+                | grep -E '^[^ ]+ +[1-9][0-9]*$' || true)
+              if [ -n "$UNCOV_LIST" ]; then
+                echo "<details><summary>Lines with 0 coverage</summary>" >> $GITHUB_STEP_SUMMARY
+                echo "" >> $GITHUB_STEP_SUMMARY
+                echo '```text' >> $GITHUB_STEP_SUMMARY
+                echo "$UNCOV_LIST" >> $GITHUB_STEP_SUMMARY
+                echo '```' >> $GITHUB_STEP_SUMMARY
+                echo "</details>" >> $GITHUB_STEP_SUMMARY
+              else
+                echo "✅ **All instrumented lines covered ($TOTAL lines).**" >> $GITHUB_STEP_SUMMARY
+              fi
             fi
           else
             echo "### ⚠️ No coverage database (test/coverage_merged.dat missing) — sim may have crashed before \$finish." >> $GITHUB_STEP_SUMMARY
