@@ -64,7 +64,7 @@ jobs:
       - name: Execute Verilator Simulation (with coverage)
         run: |
           cd test
-          make SIM=verilator COMPILE_ARGS="--coverage" \
+          make SIM=verilator \
             2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
 
       - name: Merge and Annotate Coverage
