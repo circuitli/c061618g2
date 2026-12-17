@@ -85,20 +85,26 @@ jobs:
           make SIM=verilator \
             2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
 
-      - name: Fail loudly if no coverage database was produced
+      - name: Fail loudly if no line coverage was produced
         if: always()
         run: |
           set -euo pipefail
-          COV_FILES=$(find test -name 'coverage.dat' -size +0 2>/dev/null || true)
-          if [ -z "$COV_FILES" ]; then
-            echo "::error::Sim succeeded but no non-empty coverage.dat anywhere under test/ — the model was almost certainly compiled without --coverage (or crashed before \$finish). Check verilator_run.log and the sim_build path."
+          COV_DAT=$(find test -path '*sim_build*/coverage.dat' -print -quit || true)
+          if [ -z "$COV_DAT" ]; then
+            echo "::error::No coverage.dat under any sim_build/ — model never wrote a coverage database."
             echo "sim_build tree:"
-            find test -type d -name 'sim_build*' || true
-            find test -maxdepth 3 -name 'Vtop*' || true
+            find test -type d -name 'sim_build*' -o -maxdepth 3 -name 'Vtop*' || true
             exit 1
           fi
-          echo "Coverage databases found:"
-          echo "$COV_FILES"
+          echo "Coverage database: $COV_DAT"
+          LINES=$(grep -cE '^[0-9]+ /' "$COV_DAT" 2>/dev/null || true)
+          echo "Line-coverage records: $LINES"
+          if [ "$LINES" -eq 0 ]; then
+            echo "::error::$COV_DAT has zero line-coverage records — model compiled without --coverage (or toggle-only)."
+            echo "=== first 10 lines of raw database (format reference) ==="
+            head -n 10 "$COV_DAT" || true
+            exit 1
+          fi
 
       - name: Merge and Annotate Coverage
         if: always()
@@ -119,14 +125,6 @@ jobs:
           fi
           verilator_coverage --write coverage_merged.dat $COV_FILES_REL
           verilator_coverage --annotate coverage_annotated $COV_FILES_REL
-
-      - name: Dump coverage stats format (debug)
-        if: always()
-        run: |
-          echo "=== verilator_coverage --min-count 1 output ==="
-          verilator_coverage --min-count 1 test/coverage_merged.dat 2>&1 | head -n 20 || true
-          echo "=== --min-count 0 ==="
-          verilator_coverage --min-count 0 test/coverage_merged.dat 2>&1 | head -n 10 || true
 
       - name: upload waveform and test results
         if: success() || failure()
@@ -176,38 +174,39 @@ jobs:
             echo "### ⚠️ Verilator log file not found at $LOG_FILE!" >> $GITHUB_STEP_SUMMARY
           fi
 
+          # ─────────────────────────────────────────────────────────
+          # Coverage report (verilator_coverage, Verilator 5.036:
+          # NO --min-count option — plain invocation only)
+          # ─────────────────────────────────────────────────────────
           if [ -f test/coverage_merged.dat ]; then
-            STATS=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
-              | grep -oE '\([0-9]+/[0-9]+\) [0-9.]+%' | head -n 1 || true)
-            COVERED=$(echo "$STATS" | grep -oE '[0-9]+' | sed -n 1p || true)
-            TOTAL=$(echo "$STATS"  | grep -oE '[0-9]+' | sed -n 2p || true)
-            PCT=$(echo "$STATS"   | grep -oE '[0-9]+\.[0-9]+%' | tr -d '%' || true)
+            COV_OUT=$(verilator_coverage test/coverage_merged.dat 2>/dev/null || true)
+            FRAC=$(echo "$COV_OUT" | grep -oE '[0-9]+/[0-9]+' | head -n 1 || true)
+            PCT=$(echo "$COV_OUT" | grep -oE '[0-9]+\.[0-9]+ ?%' | head -n 1 | tr -d ' %' || true)
 
             echo "### 📈 Verilator Coverage" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
 
-            if [ -z "$STATS" ] || [ -z "$TOTAL" ] || [ "$TOTAL" -eq 0 ]; then
-              echo "::error::Could not parse coverage stats from coverage_merged.dat — treating as failure, not a pass."
-              echo "❌ **Coverage stats unparseable — check verilator_coverage output format.**" >> $GITHUB_STEP_SUMMARY
+            if [ -z "$FRAC" ] && [ -z "$PCT" ]; then
+              echo "::error::Could not parse coverage stats from coverage_merged.dat — verilator_coverage output format changed. Raw output:"
+              echo "$COV_OUT" | head -n 10 || true
+              echo "❌ **Coverage stats unparseable — see raw output above.**" >> $GITHUB_STEP_SUMMARY
               exit 1
             fi
 
-            echo "covered/instrumented: **$COVERED/$TOTAL ($PCT%)**" >> $GITHUB_STEP_SUMMARY
+            if [ -n "$FRAC" ]; then
+              COVERED=$(echo "$FRAC" | cut -d/ -f1)
+              TOTAL=$(echo "$FRAC" | cut -d/ -f2)
+              echo "covered/instrumented: **$COVERED/$TOTAL** ${PCT:+($PCT%)}" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "coverage: **$PCT%**" >> $GITHUB_STEP_SUMMARY
+            fi
 
-            # Enforced floor: fails the job below 80%. Change or delete to demote to informational.
+            # Enforced floor (change/delete to demote to informational)
             if [ -n "$PCT" ] && awk "BEGIN{exit !($PCT < 80)}"; then
               echo "::error::Line coverage ${PCT}% is below the 80% floor."
             fi
 
-            COV_TABLE=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
-              | awk 'NF>=2 {print $NF, $1}' | sort -rn | head -n 30 || true)
-            if [ -n "$COV_TABLE" ]; then
-              echo '```text' >> $GITHUB_STEP_SUMMARY
-              echo "count  file:line" >> $GITHUB_STEP_SUMMARY
-              echo "$COV_TABLE" >> $GITHUB_STEP_SUMMARY
-              echo '```' >> $GITHUB_STEP_SUMMARY
-            fi
-
+            # Uncovered lines: read the annotated tree, not the merged dat
             UNCOV=""
             if [ -d test/coverage_annotated ]; then
               UNCOV=$(grep -rn '%00' test/coverage_annotated 2>/dev/null | head -n 100 || true)
@@ -221,7 +220,7 @@ jobs:
               echo '```' >> $GITHUB_STEP_SUMMARY
               echo "</details>" >> $GITHUB_STEP_SUMMARY
             else
-              echo "✅ **All instrumented lines covered ($COVERED/$TOTAL).**" >> $GITHUB_STEP_SUMMARY
+              echo "✅ **All instrumented lines covered.**" >> $GITHUB_STEP_SUMMARY
             fi
           else
             echo "### ⚠️ No coverage database (test/coverage_merged.dat missing) — sim may have crashed before \$finish." >> $GITHUB_STEP_SUMMARY
