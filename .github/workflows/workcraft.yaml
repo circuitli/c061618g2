@@ -720,15 +720,22 @@ jobs:
 
           EXEC_ARGS="-exec import workcraft'; open -p '$TARGET_DIR'; verify' -dir $GITHUB_WORKSPACE"
 
+          cat > "$GITHUB_WORKSPACE/workcraft_verify.js" <<EOF
+            importPackage(workcraft);
+            open("$TARGET_DIR");
+            verify();
+            exit();
+            EOF
+          EXEC_SCRIPT="$GITHUB_WORKSPACE/formal/workcraft_verify.js"
+
           if [ -n "$LAUNCHER_PATH" ]; then
             echo "🚀 Using launcher path: $LAUNCHER_PATH"
             chmod +x "$LAUNCHER_PATH"
-            "$LAUNCHER_PATH" -exec "import workcraft; open -p '$TARGET_DIR'; verify" -dir "$GITHUB_WORKSPACE"
+            "$LAUNCHER_PATH" -exec:"$EXEC_SCRIPT" -dir:"$GITHUB_WORKSPACE"
           else
             echo "⚠️ No generated launcher — invoking Console directly from jars"
             java -cp "$CLASSPATH" org.workcraft.Console -nogui \
-              "-exec:importPackage(workcraft); open -p '$TARGET_DIR'; verify; exit()" \
-              "-dir:$GITHUB_WORKSPACE"
+              "-exec:$EXEC_SCRIPT" "-dir:$GITHUB_WORKSPACE"
           fi
 
           echo "✅ Workcraft verification completed."
