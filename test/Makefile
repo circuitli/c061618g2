@@ -45,7 +45,7 @@ COMPILE_ARGS += -DCOCOTB_SIM
 # SIMULATOR-SPECIFIC FLAGS ONLY
 # =========================================================================
 ifeq ($(SIM),verilator)
-    COMPILE_ARGS += --timing --coverage
+    COMPILE_ARGS += --timing --trace-fst --coverage
     COMPILE_ARGS += -Wno-fatal -Wno-UNOPTFLAT -Wno-BLKANDNBLK -Wno-MODDUP
 else ifeq ($(SIM),icarus)
     COMPILE_ARGS += -DFUNCTIONAL -gno-specify -Ttyp
