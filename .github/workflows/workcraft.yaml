@@ -277,6 +277,12 @@ jobs:
             grep -rn 'ihp_dff_r' --include='*.v' "$PDK_ROOT" | head -n 20 || true
           fi
 
+          # --- UDP tables (MUST precede the port assertion) ---
+          if [ -f ./sg13g2_dff_raw.v ] && grep -qE '^[[:space:]]*primitive' ./sg13g2_dff_raw.v; then
+            echo "--- UDP tables in ihp_* DFF file ---"
+            awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' ./sg13g2_dff_raw.v
+          fi
+
           # 1. Strip specify blocks
           sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DST"
           echo "stage1 no-specify: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
@@ -448,10 +454,6 @@ jobs:
             awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' "$SRC" | head -n 60 || true
           else
             echo "::notice::No primitive declarations found in $SRC at PDK SHA $PDK_SHA — UDP pre-flight is a no-op for this SHA."
-          fi
-          if [ -f ./sg13g2_dff_raw.v ] && grep -qE '^[[:space:]]*primitive' ./sg13g2_dff_raw.v; then
-            echo "--- UDPs in ihp_* DFF file ---"
-            awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' ./sg13g2_dff_raw.v | head -n 60 || true
           fi
 
           # 6. Cross-check: every cell instantiated in the netlists must exist
