@@ -722,9 +722,13 @@ jobs:
 
           set -euo pipefail
           cat > "$GITHUB_WORKSPACE/workcraft_verify.js" <<'EOF'
-          import workcraft;
-          open -p '__TARGET_DIR__';
-          verify
+          var work = open("__TARGET_DIR__");
+          if (work == null) {
+            print("ERROR: could not open work in __TARGET_DIR__");
+            exit(1);
+          }
+          verify(work);
+          exit(0);
           EOF
           sed -i "s|__TARGET_DIR__|${TARGET_DIR//|/\\|}|g" "$GITHUB_WORKSPACE/workcraft_verify.js"
 
@@ -733,10 +737,10 @@ jobs:
           if [ -n "$LAUNCHER_PATH" ]; then
             echo "🚀 Using launcher path: $LAUNCHER_PATH"
             chmod +x "$LAUNCHER_PATH"
-            "$LAUNCHER_PATH" -exec:"$EXEC_SCRIPT" -dir:"$GITHUB_WORKSPACE"
+            "$LAUNCHER_PATH" -nogui -noconfig -exec:"$EXEC_SCRIPT" -dir:"$GITHUB_WORKSPACE"
           else
             echo "⚠️ No generated launcher — invoking Console directly from jars"
-            java -cp "$CLASSPATH" org.workcraft.Console -nogui \
+            java -cp "$CLASSPATH" org.workcraft.Console -nogui -noconfig \
               "-exec:$EXEC_SCRIPT" "-dir:$GITHUB_WORKSPACE"
           fi
 
