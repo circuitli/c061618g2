@@ -41,9 +41,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: test/sim_build
-          key: ${{ runner.os }}-verilator-gls-${{ hashFiles('test/*.py', 'src/**', 'test/Makefile') }}
+          key: ${{ runner.os }}-verilator-gls-cov-${{ hashFiles('test/*.py', 'src/**', 'test/Makefile') }}
           restore-keys: |
-            ${{ runner.os }}-verilator-gls-
+            ${{ runner.os }}-verilator-gls-cov-
 
       - name: Set up Python Runtime
         uses: actions/setup-python@v6
@@ -61,22 +61,49 @@ jobs:
         run: |
           pip install -r test/requirements.txt
 
-      - name: Execute Verilator Simulation
+      - name: Execute Verilator Simulation (with coverage)
         run: |
           cd test
-          make SIM=verilator 2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
+          make SIM=verilator COMPILE_ARGS="--coverage" \
+            2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
+
+      - name: Merge and Annotate Coverage
+        if: always()
+        run: |
+          COV_FILES=$(find test -name 'coverage.dat' 2>/dev/null)
+          if [ -z "$COV_FILES" ]; then
+            echo "::warning::No coverage.dat produced — sim may have crashed before \$finish."
+            exit 0
+          fi
+          # Consolidated coverage database + human-readable text report
+          verilator_coverage --write-info test/coverage.info $COV_FILES
+          verilator_coverage --write test/coverage_merged.dat $COV_FILES
+          verilator_coverage --annotate-covered test/coverage_annotated $COV_FILES
+
+      - name: upload waveform and test results
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            test/tb.fst
+            test/results.xml
+            test/output/*
+            test/coverage.info
+            test/coverage_merged.dat
+            test/coverage_annotated/**
  
       - name: Inject Custom Verilator Data into TT Summary Page
         if: always()
         run: |
           LOG_FILE="$GITHUB_WORKSPACE/verilator_run.log"
-         
+
           if [ -f "$LOG_FILE" ]; then
             # Clean out any ANSI color escape sequences from the terminal log
             sed -i 's/\x1b\[[0-9;]*m//g' "$LOG_FILE"
-           
+
             echo "## 🛠️ Tiny Tapeout Simulation Summary" >> $GITHUB_STEP_SUMMARY
-           
+
             # 1. Extract Cocotb test matrix dynamically if it exists
             if grep -q "TEST                       STATUS" "$LOG_FILE"; then
               echo "### 📊 Cocotb Test Results" >> $GITHUB_STEP_SUMMARY
@@ -85,7 +112,7 @@ jobs:
               grep -A 20 "TEST                       STATUS" "$LOG_FILE" >> $GITHUB_STEP_SUMMARY
               echo '```' >> $GITHUB_STEP_SUMMARY
             fi
-           
+
             # 2. Only generate the warning code block if actual warnings/errors exist
             if grep -qiE "(%Warning|%Error)" "$LOG_FILE"; then
               echo "### 🔍 Verilator Warning & Lint Alerts" >> $GITHUB_STEP_SUMMARY
@@ -101,5 +128,35 @@ jobs:
             fi
           else
             echo "### ⚠️ Verilator log file not found at $LOG_FILE!" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          # 3. Coverage report (merged by the previous step)
+          if [ -f test/coverage_merged.dat ]; then
+            echo "### 📈 Verilator Coverage" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            # Aggregate counts per source file, worst first
+            COV_TABLE=$(verilator_coverage --min-count 1 test/coverage_merged.dat \
+              | awk '{print $NF, $1}' | sort -rn || true)
+            if [ -n "$COV_TABLE" ]; then
+              echo '```text' >> $GITHUB_STEP_SUMMARY
+              echo "lines hit  file" >> $GITHUB_STEP_SUMMARY
+              echo "$COV_TABLE" >> $GITHUB_STEP_SUMMARY
+              echo '```' >> $GITHUB_STEP_SUMMARY
+            fi
+            # Uncovered lines only, in a collapsible block
+            UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
+              | grep -vE '^[^ ]+ +[1-9][0-9]*$' || true)
+            if [ -n "$UNCOV" ]; then
+              echo "<details><summary>Lines with 0 coverage</summary>" >> $GITHUB_STEP_SUMMARY
+              echo "" >> $GITHUB_STEP_SUMMARY
+              echo '```text' >> $GITHUB_STEP_SUMMARY
+              echo "$UNCOV" >> $GITHUB_STEP_SUMMARY
+              echo '```' >> $GITHUB_STEP_SUMMARY
+              echo "</details>" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "✅ **All instrumented lines covered.**" >> $GITHUB_STEP_SUMMARY
+            fi
+          else
+            echo "### ⚠️ No coverage database (test/coverage_merged.dat missing) — sim may have crashed before \$finish." >> $GITHUB_STEP_SUMMARY
           fi
   
