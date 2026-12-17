@@ -329,12 +329,25 @@ jobs:
           # 4'. UDP handling: sg13g2_udp.v holds ihp_dff_* as SEQUENTIAL UDPs,
           #     which Yosys cannot read. Generate behavioral module wrappers
           #     instead, with port order asserted against the primitive headers.
-          if [ -f ./sg13g2_dff_raw.v ]; then
-            DFF_WRAPPERS="./sg13g2_dff_wrappers.v"
-            : > "$DFF_WRAPPERS"
+          DFF_WRAPPERS="./sg13g2_dff_wrappers.v"
+          rm -f "$DFF_WRAPPERS" ./sg13g2_dff_raw.v
 
+          # 0b. Locate ihp_* definitions ANYWHERE in libs.ref, as module OR primitive (UDP)
+          DFF_FILES=$(grep -rlE '^[[:space:]]*(module|macromodule|primitive)[[:space:]]+ihp_' \
+            "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true)
+          if [ -n "$DFF_FILES" ]; then
+            echo "=== ihp_* definitions found in: ==="
+            echo "$DFF_FILES"
+            cat $DFF_FILES > ./sg13g2_dff_raw.v
+          else
+            echo "::warning::No ihp_* definitions in libs.ref at PDK SHA $PDK_SHA — searching entire PDK:"
+            grep -rn 'ihp_dff_r' --include='*.v' "$PDK_ROOT" | head -n 20 || true
+          fi
+
+          if [ -f ./sg13g2_dff_raw.v ]; then
+            # Assert the port order of each primitive header against the known
+            # signature BEFORE writing any wrapper (never guess a port order).
             for c in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
-              # Extract the primitive header port list, e.g. "ret_n = Q, CLK, D, RN"
               HEADER=$(awk -v cell="$c" '
                 $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1; next }
                 inprim { print; exit }
@@ -343,56 +356,49 @@ jobs:
                 echo "::error::Primitive '$c' not found in sg13g2_dff_raw.v at PDK SHA $PDK_SHA — wrapper cannot be generated."
                 exit 1
               fi
-
-              # Strip "symbol = " prefix and anything after the closing paren,
-              # normalize whitespace -> bare port list in declaration order
               PORTS=$(echo "$HEADER" | sed -E 's/^[^=]*=[[:space:]]*//; s/\(.*$//; s/[[:space:]]+/ /g; s/^ //; s/ $//')
               echo "primitive $c ports: $PORTS"
-
-              # Write the wrapper ONLY if the port list matches the known
-              # signature; fail loudly otherwise (never guess a port order).
               case "$c:$PORTS" in
-                ihp_dff_r:Q CLK D RN)
-                  cat >> "$DFF_WRAPPERS" <<'V'
-                    module ihp_dff_r (Q, CLK, D, RN);
-                      output reg Q;
-                      input CLK, D, RN;
-                      always @(posedge CLK or negedge RN)
-                        if (!RN) Q <= 1'b0;
-                        else     Q <= D;
-                    endmodule
-                    V
-                  ;;
-                ihp_dff_sr:Q CLK D SN RN)
-                  cat >> "$DFF_WRAPPERS" <<'V'
-                    module ihp_dff_sr (Q, CLK, D, SN, RN);
-                      output reg Q;
-                      input CLK, D, SN, RN;
-                      always @(posedge CLK or negedge SN or negedge RN)
-                        if      (!RN) Q <= 1'b0;
-                        else if (!SN) Q <= 1'b1;
-                        else          Q <= D;
-                    endmodule
-                    V
-                  ;;
-                ihp_dff_rs:Q CLK D RN SN)
-                  cat >> "$DFF_WRAPPERS" <<'V'
-                    module ihp_dff_rs (Q, CLK, D, RN, SN);
-                      output reg Q;
-                      input CLK, D, RN, SN;
-                      always @(posedge CLK or negedge RN or negedge SN)
-                        if      (!SN) Q <= 1'b1;
-                        else if (!RN) Q <= 1'b0;
-                        else          Q <= D;
-                    endmodule
-                    V
-                  ;;
+                ihp_dff_r:Q CLK D RN)    ;;
+                ihp_dff_sr:Q CLK D SN RN) ;;
+                ihp_dff_rs:Q CLK D RN SN) ;;
                 *)
-                  echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrapper to match the dumped UDP table in the step log above."
+                  echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
                   exit 1
                   ;;
               esac
             done
+
+            # Write behavioral wrappers via printf (no heredocs — CRLF/trailing-
+            # whitespace-proof inside YAML run blocks).
+            {
+              printf '%s\n' \
+                'module ihp_dff_r (Q, CLK, D, RN);' \
+                '  output reg Q;' \
+                '  input CLK, D, RN;' \
+                '  always @(posedge CLK or negedge RN)' \
+                "    if (!RN) Q <= 1'b0;" \
+                '    else     Q <= D;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff_sr (Q, CLK, D, SN, RN);' \
+                '  output reg Q;' \
+                '  input CLK, D, SN, RN;' \
+                '  always @(posedge CLK or negedge SN or negedge RN)' \
+                "    if      (!RN) Q <= 1'b0;" \
+                "    else if (!SN) Q <= 1'b1;" \
+                '    else          Q <= D;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff_rs (Q, CLK, D, RN, SN);' \
+                '  output reg Q;' \
+                '  input CLK, D, RN, SN;' \
+                '  always @(posedge CLK or negedge RN or negedge SN)' \
+                "    if      (!SN) Q <= 1'b1;" \
+                "    else if (!RN) Q <= 1'b0;" \
+                '    else          Q <= D;' \
+                'endmodule'
+            } > "$DFF_WRAPPERS"
 
             # Self-parse the WRAPPERS (modules only — the raw UDP file is never
             # read by Yosys anywhere in this flow).
