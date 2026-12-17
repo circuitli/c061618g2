@@ -89,11 +89,12 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          COV_DAT=$(find test -path '*sim_build*/coverage.dat' -print -quit || true)
+          COV_DAT=$(find test -name 'coverage.dat' -size +0 -print -quit || true)
           if [ -z "$COV_DAT" ]; then
-            echo "::error::No coverage.dat under any sim_build/ — model never wrote a coverage database."
+            echo "::error::No non-empty coverage.dat anywhere under test/."
             echo "sim_build tree:"
-            find test -type d -name 'sim_build*' -o -maxdepth 3 -name 'Vtop*' || true
+            find test -type d -name 'sim_build*' || true
+            ls -la test/*.dat 2>/dev/null || true
             exit 1
           fi
           echo "Coverage database: $COV_DAT"
