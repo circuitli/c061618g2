@@ -360,8 +360,8 @@ jobs:
               ' ./sg13g2_dff_raw.v \
                 | sed -E 's/.*primitive[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*\(//; s/\);.*//' \
                 | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//')
-              echo "primitive $$c ports: $$PORTS"
-              case "$$c:$$PORTS" in
+              echo "primitive $$c ports: $PORTS"
+              case "$c:$PORTS" in
                 "ihp_latch:q, v, clk, d")                    ;;
                 "ihp_latch_r:q, v, clk, d, r")               ;;
                 "ihp_latch_s:q, v, clk, d, s")               ;;
