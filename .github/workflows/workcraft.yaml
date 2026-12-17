@@ -432,6 +432,18 @@ jobs:
             echo "✅ DFF wrappers generated and self-parse clean."
           fi
 
+          # 4''. Missing-model resolution: append definitions for ihp_*/sg13g2_*
+          #      cells referenced in DST but not defined there (e.g. ihp_latch
+          #      for sg13g2_dlhq_1). Deduped by file — each file appended once.
+          MISSING_FILES=$(for m in $(grep -hoE '(ihp|sg13g2)_[a-z0-9_]+' "$DST" | sort -u || true); do
+            grep -qE "^[[:space:]]*module[[:space:]]+${m}\b" "$DST" || \
+              grep -rlE "^[[:space:]]*module[[:space:]]+${m}\b" "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true
+          done | sort -u)
+          for f in $MISSING_FILES; do
+            sed '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$f" >> "$DST"
+            echo "Appended definitions from $f"
+          done
+
           # 4b. DIAGNOSTIC B: targeted survival probe.
           echo "=== Targeted survival probe (must match SRC count at every stage) ==="
           for probe in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
