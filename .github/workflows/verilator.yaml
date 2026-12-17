@@ -190,7 +190,9 @@ jobs:
               echo '```' >> $GITHUB_STEP_SUMMARY
               echo "</details>" >> $GITHUB_STEP_SUMMARY
             else
-              echo "✅ **All instrumented lines covered.**" >> $GITHUB_STEP_SUMMARY
+              TOTAL=$(verilator_coverage --min-count 0 test/coverage_merged.dat | wc -l)
+              UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat | grep -cE '^[^ ]+ +[1-9][0-9]*$' || true)
+              echo "lines instrumented: $TOTAL, uncovered: $UNCOV" >> $GITHUB_STEP_SUMMARY
             fi
           else
             echo "### ⚠️ No coverage database (test/coverage_merged.dat missing) — sim may have crashed before \$finish." >> $GITHUB_STEP_SUMMARY
