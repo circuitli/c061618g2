@@ -353,22 +353,20 @@ jobs:
           if [ -f ./sg13g2_dff_raw.v ]; then
             # Assert the port order of each primitive header against the known
             # signature BEFORE writing any wrapper (never guess a port order).
-            for c in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
-              # Collect from the 'primitive <cell> (' line up to the first ';'
-              # (headers may wrap across lines), then extract the port list.
+            for c in ihp_dff_r ihp_dff_s ihp_dff_sr_0 ihp_dff_sr_1; do
               PORTS=$(awk -v cell="$c" '
                 $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1 }
                 inprim { buf = buf " " $0 }
                 inprim && /;/ { print buf; exit }
               ' ./sg13g2_dff_raw.v \
                 | sed -E 's/.*primitive[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*\(//; s/\);.*//' \
-                | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//' \
-                | tr '[:lower:]' '[:upper:]')              
+                | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//')
               echo "primitive $c ports: $PORTS"
               case "$c:$PORTS" in
-                "ihp_dff_r:Q CLK D RN")    ;;
-                "ihp_dff_sr:Q CLK D SN RN") ;;
-                "ihp_dff_rs:Q CLK D RN SN") ;;
+                "ihp_dff_r:Q, V, CLK, D, R, XCR")     ;;
+                "ihp_dff_s:Q, V, CLK, D, S, XCR")     ;;
+                "ihp_dff_sr_0:Q, V, CLK, D, S, R, XCR") ;;
+                "ihp_dff_sr_1:Q, V, CLK, D, S, R, XCR") ;;
                 *)
                   echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
                   exit 1
@@ -380,30 +378,42 @@ jobs:
             # whitespace-proof inside YAML run blocks).
             {
               printf '%s\n' \
-                'module ihp_dff_r (Q, CLK, D, RN);' \
+                'module ihp_dff_r (Q, V, CLK, D, R, XCR);' \
                 '  output reg Q;' \
-                '  input CLK, D, RN;' \
-                '  always @(posedge CLK or negedge RN)' \
-                "    if (!RN) Q <= 1'b0;" \
-                '    else     Q <= D;' \
+                '  input V, CLK, D, R, XCR;' \
+                '  always @(posedge CLK or negedge R or V)' \
+                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
+                "    else if (!R) Q <= 1'b0;" \
+                "    else         Q <= D;" \
                 'endmodule'
               printf '%s\n' \
-                'module ihp_dff_sr (Q, CLK, D, SN, RN);' \
+                'module ihp_dff_s (Q, V, CLK, D, S, XCR);' \
                 '  output reg Q;' \
-                '  input CLK, D, SN, RN;' \
-                '  always @(posedge CLK or negedge SN or negedge RN)' \
-                "    if      (!RN) Q <= 1'b0;" \
-                "    else if (!SN) Q <= 1'b1;" \
-                '    else          Q <= D;' \
+                '  input V, CLK, D, S, XCR;' \
+                '  always @(posedge CLK or negedge S or V)' \
+                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
+                "    else if (!S) Q <= 1'b1;" \
+                "    else         Q <= D;" \
                 'endmodule'
               printf '%s\n' \
-                'module ihp_dff_rs (Q, CLK, D, RN, SN);' \
+                'module ihp_dff_sr_0 (Q, V, CLK, D, S, R, XCR);' \
                 '  output reg Q;' \
-                '  input CLK, D, RN, SN;' \
-                '  always @(posedge CLK or negedge RN or negedge SN)' \
-                "    if      (!SN) Q <= 1'b1;" \
-                "    else if (!RN) Q <= 1'b0;" \
-                '    else          Q <= D;' \
+                '  input V, CLK, D, S, R, XCR;' \
+                '  always @(posedge CLK or negedge R or negedge S or V)' \
+                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
+                "    else if (!R)  Q <= 1'b0;" \
+                "    else if (!S)  Q <= 1'b1;" \
+                "    else          Q <= D;" \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff_sr_1 (Q, V, CLK, D, S, R, XCR);' \
+                '  output reg Q;' \
+                '  input V, CLK, D, S, R, XCR;' \
+                '  always @(posedge CLK or negedge S or negedge R or V)' \
+                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
+                "    else if (!S)  Q <= 1'b1;" \
+                "    else if (!R)  Q <= 1'b0;" \
+                "    else          Q <= D;" \
                 'endmodule'
             } > "$DFF_WRAPPERS"
 
