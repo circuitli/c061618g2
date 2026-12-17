@@ -332,13 +332,12 @@ jobs:
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
           echo "stage4 awk-name: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 4'. UDP handling: sg13g2_udp.v holds ihp_dff_* as SEQUENTIAL UDPs,
-          #     which Yosys cannot read. Generate behavioral module wrappers
-          #     instead, with port order asserted against the primitive headers.
+          # 4'. UDP handling: sg13g2_udp.v holds ihp_* sequential/combinational
+          #     UDPs, which Yosys cannot read. Generate behavioral module
+          #     wrappers for ALL of them, port order asserted per header.
           DFF_WRAPPERS="./sg13g2_dff_wrappers.v"
           rm -f "$DFF_WRAPPERS" ./sg13g2_dff_raw.v
 
-          # 0b. Locate ihp_* definitions ANYWHERE in libs.ref, as module OR primitive (UDP)
           DFF_FILES=$(grep -rlE '^[[:space:]]*(module|macromodule|primitive)[[:space:]]+ihp_' \
             "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true)
           if [ -n "$DFF_FILES" ]; then
@@ -346,30 +345,42 @@ jobs:
             echo "$DFF_FILES"
             cat $DFF_FILES > ./sg13g2_dff_raw.v
           else
-            echo "::warning::No ihp_* definitions in libs.ref at PDK SHA $PDK_SHA — searching entire PDK:"
-            grep -rn 'ihp_dff_r' --include='*.v' "$PDK_ROOT" | head -n 20 || true
+            echo "::warning::No ihp_* definitions in libs.ref at PDK SHA $PDK_SHA."
           fi
 
           if [ -f ./sg13g2_dff_raw.v ]; then
-            # Assert the port order of each primitive header against the known
-            # signature BEFORE writing any wrapper (never guess a port order).
-            for c in ihp_dff_r ihp_dff_s ihp_dff_sr_0 ihp_dff_sr_1; do
+            for c in ihp_latch ihp_latch_r ihp_latch_s ihp_latch_sr_0 ihp_latch_sr_1 \
+                     ihp_dff ihp_dff_r ihp_dff_s ihp_dff_sr_0 ihp_dff_sr_1 \
+                     ihp_dff_err ihp_dff_r_err ihp_dff_s_err ihp_dff_sr_err \
+                     ihp_mux2 ihp_mux4 ihp_mux8; do
               PORTS=$(awk -v cell="$c" '
                 $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1 }
                 inprim { buf = buf " " $0 }
                 inprim && /;/ { print buf; exit }
               ' ./sg13g2_dff_raw.v \
                 | sed -E 's/.*primitive[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*\(//; s/\);.*//' \
-                | tr '[:upper:]' '[:lower:]' \
                 | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//')
-              echo "primitive $c ports: $PORTS"
-              case "$c:$PORTS" in
-                "ihp_dff_r:q, v, clk, d, r, xcr")       ;;
-                "ihp_dff_s:q, v, clk, d, s, xcr")       ;;
-                "ihp_dff_sr_0:q, v, clk, d, s, r, xcr") ;;
-                "ihp_dff_sr_1:q, v, clk, d, s, r, xcr") ;;
+              echo "primitive $$c ports: $$PORTS"
+              case "$$c:$$PORTS" in
+                "ihp_latch:q, v, clk, d")                    ;;
+                "ihp_latch_r:q, v, clk, d, r")               ;;
+                "ihp_latch_s:q, v, clk, d, s")               ;;
+                "ihp_latch_sr_0:q, v, clk, d, s, r")         ;;
+                "ihp_latch_sr_1:q, v, clk, d, s, r")         ;;
+                "ihp_dff:q, v, clk, d, xcr")                 ;;
+                "ihp_dff_r:q, v, clk, d, r, xcr")            ;;
+                "ihp_dff_s:q, v, clk, d, s, xcr")            ;;
+                "ihp_dff_sr_0:q, v, clk, d, s, r, xcr")      ;;
+                "ihp_dff_sr_1:q, v, clk, d, s, r, xcr")      ;;
+                "ihp_dff_err:q, clk, d")                     ;;
+                "ihp_dff_r_err:q, clk, d, r")                ;;
+                "ihp_dff_s_err:q, clk, d, s")                ;;
+                "ihp_dff_sr_err:q, clk, d, s, r")            ;;
+                "ihp_mux2:z, a, b, s")                       ;;
+                "ihp_mux4:z, a, b , c, d, s0, s1")           ;;
+                "ihp_mux8:z, a, b , c, d, e, f, g, h, s0, s1, s2") ;;
                 *)
-                  echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
+                  echo "::error::Port order/behavior of '$$c' does not match the wrapper table (got: '$$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
                   exit 1
                   ;;
               esac
@@ -378,6 +389,69 @@ jobs:
             # Write behavioral wrappers via printf (no heredocs — CRLF/trailing-
             # whitespace-proof inside YAML run blocks).
             {
+              printf '%s\n' \
+                'module ihp_latch (Q, V, CLK, D);' \
+                '  output Q;' \
+                '  input V, CLK, D;' \
+                '  reg q_int;' \
+                '  always @* if (CLK === 1'"'"'b1) q_int = D;' \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_latch_r (Q, V, CLK, D, R);' \
+                '  output Q;' \
+                '  input V, CLK, D, R;' \
+                '  reg q_int;' \
+                '  always @* begin' \
+                "    if (R === 1'b1) q_int = 1'b0;" \
+                "    else if (CLK === 1'b1) q_int = D;" \
+                '  end' \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_latch_s (Q, V, CLK, D, S);' \
+                '  output Q;' \
+                '  input V, CLK, D, S;' \
+                '  reg q_int;' \
+                '  always @* begin' \
+                "    if (S === 1'b1) q_int = 1'b1;" \
+                "    else if (CLK === 1'b1) q_int = D;" \
+                '  end' \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_latch_sr_0 (Q, V, CLK, D, S, R);' \
+                '  output Q;' \
+                '  input V, CLK, D, S, R;' \
+                '  reg q_int;' \
+                '  always @* begin' \
+                "    if (R === 1'b1) q_int = 1'b0;" \
+                "    else if (S === 1'b1) q_int = 1'b1;" \
+                "    else if (CLK === 1'b1) q_int = D;" \
+                '  end' \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_latch_sr_1 (Q, V, CLK, D, S, R);' \
+                '  output Q;' \
+                '  input V, CLK, D, S, R;' \
+                '  reg q_int;' \
+                '  always @* begin' \
+                "    if (R === 1'b1) q_int = 1'b0;" \
+                "    else if (S === 1'b1) q_int = 1'b1;" \
+                "    else if (CLK === 1'b1) q_int = D;" \
+                '  end' \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff (Q, V, CLK, D, XCR);' \
+                '  output Q;' \
+                '  input V, CLK, D, XCR;' \
+                '  reg q_int;' \
+                '  always @(posedge CLK)' \
+                "    if (V === 1'b1) q_int <= D;" \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
               printf '%s\n' \
                 'module ihp_dff_r (Q, V, CLK, D, R, XCR);' \
                 '  output Q;' \
@@ -419,6 +493,67 @@ jobs:
                 "    else if (!R) q_int <= 1'b0;" \
                 "    else if (V === 1'b1) q_int <= D;" \
                 "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
+                'endmodule'
+              printf '%s\n' \
+                '# Approximation: the _err UDPs model X-injection on clock' \
+                '# transitions to X; formal verification does not consume them' \
+                '# as timing models.' \
+                'module ihp_dff_err (Q, CLK, D);' \
+                '  output Q;' \
+                '  input CLK, D;' \
+                '  reg q_int;' \
+                '  always @(posedge CLK) q_int <= D;' \
+                '  assign Q = q_int;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff_r_err (Q, CLK, D, R);' \
+                '  output Q;' \
+                '  input CLK, D, R;' \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge R)' \
+                "    if (!R) q_int <= 1'b0;" \
+                '    else q_int <= D;' \
+                '  assign Q = q_int;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff_s_err (Q, CLK, D, S);' \
+                '  output Q;' \
+                '  input CLK, D, S;' \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge S)' \
+                "    if (!S) q_int <= 1'b1;" \
+                '    else q_int <= D;' \
+                '  assign Q = q_int;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_dff_sr_err (Q, CLK, D, S, R);' \
+                '  output Q;' \
+                '  input CLK, D, S, R;' \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge R or negedge S)' \
+                "    if (!R) q_int <= 1'b0;" \
+                "    else if (!S) q_int <= 1'b1;" \
+                '    else q_int <= D;' \
+                '  assign Q = q_int;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_mux2 (Z, A, B, S);' \
+                '  output Z;' \
+                '  input A, B, S;' \
+                '  assign Z = S ? B : A;' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_mux4 (Z, A, B, C, D, S0, S1);' \
+                '  output Z;' \
+                '  input A, B, C, D, S0, S1;' \
+                '  assign Z = S1 ? (S0 ? D : C) : (S0 ? B : A);' \
+                'endmodule'
+              printf '%s\n' \
+                'module ihp_mux8 (Z, A, B, C, D, E, F, G, H, S0, S1, S2);' \
+                '  output Z;' \
+                '  input A, B, C, D, E, F, G, H, S0, S1, S2;' \
+                '  assign Z = S2 ? (S1 ? (S0 ? H : G) : (S0 ? F : E))' \
+                '               : (S1 ? (S0 ? D : C) : (S0 ? B : A));' \
                 'endmodule'
             } > "$DFF_WRAPPERS"
 
