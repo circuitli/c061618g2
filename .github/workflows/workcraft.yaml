@@ -348,15 +348,16 @@ jobs:
             # Assert the port order of each primitive header against the known
             # signature BEFORE writing any wrapper (never guess a port order).
             for c in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
-              HEADER=$(awk -v cell="$c" '
-                $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1; next }
-                inprim { print; exit }
-              ' ./sg13g2_dff_raw.v || true)
-              if [ -z "$HEADER" ]; then
-                echo "::error::Primitive '$c' not found in sg13g2_dff_raw.v at PDK SHA $PDK_SHA — wrapper cannot be generated."
-                exit 1
-              fi
-              PORTS=$(echo "$HEADER" | sed -E 's/^[^=]*=[[:space:]]*//; s/\(.*$//; s/[[:space:]]+/ /g; s/^ //; s/ $//')
+              # Collect from the 'primitive <cell> (' line up to the first ';'
+              # (headers may wrap across lines), then extract the port list.
+              PORTS=$(awk -v cell="$c" '
+                $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1 }
+                inprim { buf = buf " " $0 }
+                inprim && /;/ { print buf; exit }
+              ' ./sg13g2_dff_raw.v \
+                | sed -E 's/.*primitive[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*\(//; s/\);.*//' \
+                | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//' \
+                | tr '[:lower:]' '[:upper:]')              
               echo "primitive $c ports: $PORTS"
               case "$c:$PORTS" in
                 "ihp_dff_r:Q CLK D RN")    ;;
