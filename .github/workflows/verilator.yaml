@@ -71,13 +71,17 @@ jobs:
       - name: Merge and Annotate Coverage
         if: always()
         run: |
-          COV_FILES=$(find test -name 'coverage.dat' 2>/dev/null)
+          COV_FILES=$(find test -name 'coverage.dat' -size +0 2>/dev/null || true)
           if [ -z "$COV_FILES" ]; then
-            echo "::warning::No coverage.dat produced — sim may have crashed before \$finish."
+            echo "::warning::No non-empty coverage.dat produced — sim may have crashed before \$finish."
             exit 0
           fi
           cd test
-          verilator_coverage --write-info coverage.info $COV_FILES
+          if ! verilator_coverage --write-info coverage.info $COV_FILES; then
+            echo "::warning::verilator_coverage failed to parse the coverage database — sim likely crashed mid-run. Skipping annotation."
+            rm -f coverage.info coverage_merged.dat
+            exit 0
+          fi
           verilator_coverage --write coverage_merged.dat $COV_FILES
           verilator_coverage --annotate coverage_annotated $COV_FILES
 
