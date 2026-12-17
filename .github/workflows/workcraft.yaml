@@ -686,9 +686,9 @@ jobs:
           # Build Yosys read script: stdcell lib (cleaned) → netlist → macros
           READ_SCRIPT=""
           [ -f "$GITHUB_WORKSPACE/sg13g2_dff_wrappers.v" ] && \
-            READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_dff_wrappers.v;"
-          READ_SCRIPT+="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
-          READ_SCRIPT+=" read_verilog -sv $NETLIST_FILE;"
+            READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_dff_wrappers.v; "
+          READ_SCRIPT+="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v; "
+          READ_SCRIPT+="read_verilog -sv $NETLIST_FILE; "
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
               READ_SCRIPT+=" read_verilog -sv $m;"
