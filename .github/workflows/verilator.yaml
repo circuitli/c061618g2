@@ -182,31 +182,29 @@ jobs:
           # NO --min-count option — plain invocation only)
           # ─────────────────────────────────────────────────────────
           if [ -f test/coverage_merged.dat ]; then
-            COV_OUT=$(verilator_coverage test/coverage_merged.dat 2>/dev/null || true)
-            FRAC=$(echo "$COV_OUT" | grep -oE '[0-9]+/[0-9]+' | head -n 1 || true)
-            PCT=$(echo "$COV_OUT" | grep -oE '[0-9]+\.[0-9]+ ?%' | head -n 1 | tr -d ' %' || true)
-
             echo "### 📈 Verilator Coverage" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
 
-            if [ -z "$FRAC" ] && [ -z "$PCT" ]; then
-              echo "::error::Could not parse coverage stats from coverage_merged.dat — verilator_coverage output format changed. Raw output:"
-              echo "$COV_OUT" | head -n 10 || true
-              echo "❌ **Coverage stats unparseable — see raw output above.**" >> $GITHUB_STEP_SUMMARY
-              exit 1
-            fi
+            # Raw dump for debugging (stderr visible this time)
+            verilator_coverage test/coverage_merged.dat > cov_stats.txt 2>&1 || true
 
-            if [ -n "$FRAC" ]; then
-              COVERED=$(echo "$FRAC" | cut -d/ -f1)
-              TOTAL=$(echo "$FRAC" | cut -d/ -f2)
-              echo "covered/instrumented: **$COVERED/$TOTAL** ${PCT:+($PCT%)}" >> $GITHUB_STEP_SUMMARY
+            # Authoritative numbers come from coverage.info (LCOV, stable format).
+            # Line format: C<count> file:line  → C0 = uncovered.
+            if [ -f test/coverage.info ]; then
+              TOTAL=$(grep -cE '^C' test/coverage.info || true)
+              HIT=$(grep -cE '^C[1-9]' test/coverage.info || true)
+              if [ "${TOTAL:-0}" -gt 0 ]; then
+                PCT=$(awk "BEGIN{printf \"%.1f\", 100*$HIT/$TOTAL}")
+                echo "covered/instrumented: **$HIT/$TOTAL** ($PCT%)" >> $GITHUB_STEP_SUMMARY
+                if awk "BEGIN{exit !($PCT < 80)}"; then
+                  echo "::error::Line coverage ${PCT}% is below the 80% floor."
+                fi
+              else
+                echo "::error::coverage.info has zero line records — model compiled without --coverage."
+                exit 1
+              fi
             else
-              echo "coverage: **$PCT%**" >> $GITHUB_STEP_SUMMARY
-            fi
-
-            # Enforced floor (change/delete to demote to informational)
-            if [ -n "$PCT" ] && awk "BEGIN{exit !($PCT < 80)}"; then
-              echo "::error::Line coverage ${PCT}% is below the 80% floor."
+              echo "::warning::test/coverage.info missing — Merge step bailed early (see its warnings)." >> $GITHUB_STEP_SUMMARY
             fi
 
             # Uncovered lines: read the annotated tree, not the merged dat
