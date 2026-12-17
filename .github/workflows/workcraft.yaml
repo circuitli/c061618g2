@@ -720,12 +720,14 @@ jobs:
 
           EXEC_ARGS="-exec import workcraft'; open -p '$TARGET_DIR'; verify' -dir $GITHUB_WORKSPACE"
 
-          cat > "$GITHUB_WORKSPACE/workcraft_verify.js" <<EOF
-            importPackage(workcraft);
-            open("$TARGET_DIR");
-            verify();
-            exit();
-            EOF
+          set -euo pipefail
+          cat > "$GITHUB_WORKSPACE/workcraft_verify.js" <<'EOF'
+          import workcraft;
+          open -p '__TARGET_DIR__';
+          verify
+          EOF
+          sed -i "s|__TARGET_DIR__|${TARGET_DIR//|/\\|}|g" "$GITHUB_WORKSPACE/workcraft_verify.js"
+
           EXEC_SCRIPT="$GITHUB_WORKSPACE/formal/workcraft_verify.js"
 
           if [ -n "$LAUNCHER_PATH" ]; then
