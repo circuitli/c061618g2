@@ -265,17 +265,16 @@ jobs:
           echo "src bytes: $(wc -c < "$SRC")"
           echo "stage0 raw: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 0b. The stdcell lib is NOT self-contained: dfrbp-class cells
-          #     instantiate ihp_dff_* models defined in a sibling file.
-          #     Locate and concatenate every file that declares ihp_* modules.
-          DFF_FILES=$(grep -l '^[[:space:]]*module ihp_' \
-            "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/"*.v || true)
+          # 0b. Locate ihp_* definitions ANYWHERE in libs.ref, as module OR primitive (UDP)
+          DFF_FILES=$(grep -rlE '^[[:space:]]*(module|macromodule|primitive)[[:space:]]+ihp_' \
+            "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true)
           if [ -n "$DFF_FILES" ]; then
             echo "=== ihp_* definitions found in: ==="
             echo "$DFF_FILES"
             cat $DFF_FILES > ./sg13g2_dff_raw.v
           else
-            echo "::notice::No ihp_* module definitions in libs.ref at PDK SHA $PDK_SHA — expected at this pin; netlist cross-check (step 6) is the real gate."
+            echo "::warning::No ihp_* definitions in libs.ref at PDK SHA $PDK_SHA — searching entire PDK:"
+            grep -rn 'ihp_dff_r' --include='*.v' "$PDK_ROOT" | head -n 20 || true
           fi
 
           # 1. Strip specify blocks
