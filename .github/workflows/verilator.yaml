@@ -70,6 +70,12 @@ jobs:
             echo "::error::Verilator '--coverage' flag not found in test/Makefile or test/*.py — no coverage.dat will be produced. Add it to the Verilator compile args (COMPILE_ARGS / verilator.compile_args)."
             exit 1
           fi
+          if grep -q -- '--trace-fst' test/Makefile test/*.py 2>/dev/null; then
+            echo "✅ --trace-fst found"
+          else
+            echo "::error::Verilator '--trace-fst' not found — tb.fst will not be produced."
+            exit 1
+          fi
 
       - name: Execute Verilator Simulation (with coverage)
         run: |
@@ -100,13 +106,15 @@ jobs:
             exit 0
           fi
           cd test
-          if ! verilator_coverage --write-info coverage.info $COV_FILES; then
+          # Rebase the found paths onto the test/ directory
+          COV_FILES_REL=$(echo "$COV_FILES" | sed 's|^test/||')
+          if ! verilator_coverage --write-info coverage.info $COV_FILES_REL; then
             echo "::warning::verilator_coverage failed to parse the coverage database — sim likely crashed mid-run. Skipping annotation."
             rm -f coverage.info coverage_merged.dat
             exit 0
           fi
-          verilator_coverage --write coverage_merged.dat $COV_FILES
-          verilator_coverage --annotate coverage_annotated $COV_FILES
+          verilator_coverage --write coverage_merged.dat $COV_FILES_REL
+          verilator_coverage --annotate coverage_annotated $COV_FILES_REL
 
       - name: upload waveform and test results
         if: success() || failure()
