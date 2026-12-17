@@ -380,41 +380,45 @@ jobs:
             {
               printf '%s\n' \
                 'module ihp_dff_r (Q, V, CLK, D, R, XCR);' \
-                '  output reg Q;' \
+                '  output Q;' \
                 '  input V, CLK, D, R, XCR;' \
-                '  always @(posedge CLK or negedge R or V)' \
-                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
-                "    else if (!R) Q <= 1'b0;" \
-                "    else         Q <= D;" \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge R)' \
+                "    if (!R) q_int <= 1'b0;" \
+                "    else if (V === 1'b1) q_int <= D;" \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
                 'endmodule'
               printf '%s\n' \
                 'module ihp_dff_s (Q, V, CLK, D, S, XCR);' \
-                '  output reg Q;' \
+                '  output Q;' \
                 '  input V, CLK, D, S, XCR;' \
-                '  always @(posedge CLK or negedge S or V)' \
-                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
-                "    else if (!S) Q <= 1'b1;" \
-                "    else         Q <= D;" \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge S)' \
+                "    if (!S) q_int <= 1'b1;" \
+                "    else if (V === 1'b1) q_int <= D;" \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
                 'endmodule'
               printf '%s\n' \
                 'module ihp_dff_sr_0 (Q, V, CLK, D, S, R, XCR);' \
-                '  output reg Q;' \
+                '  output Q;' \
                 '  input V, CLK, D, S, R, XCR;' \
-                '  always @(posedge CLK or negedge R or negedge S or V)' \
-                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
-                "    else if (!R)  Q <= 1'b0;" \
-                "    else if (!S)  Q <= 1'b1;" \
-                "    else          Q <= D;" \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge R or negedge S)' \
+                "    if (!R) q_int <= 1'b0;" \
+                "    else if (!S) q_int <= 1'b1;" \
+                "    else if (V === 1'b1) q_int <= D;" \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
                 'endmodule'
               printf '%s\n' \
                 'module ihp_dff_sr_1 (Q, V, CLK, D, S, R, XCR);' \
-                '  output reg Q;' \
+                '  output Q;' \
                 '  input V, CLK, D, S, R, XCR;' \
-                '  always @(posedge CLK or negedge S or negedge R or V)' \
-                '    if (V !== 1'"'"'b1) Q <= 1'"'"'bx;' \
-                "    else if (!S)  Q <= 1'b1;" \
-                "    else if (!R)  Q <= 1'b0;" \
-                "    else          Q <= D;" \
+                '  reg q_int;' \
+                '  always @(posedge CLK or negedge S or negedge R)' \
+                "    if (!S) q_int <= 1'b1;" \
+                "    else if (!R) q_int <= 0'b0;" \
+                "    else if (V === 1'b1) q_int <= D;" \
+                "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
                 'endmodule'
             } > "$DFF_WRAPPERS"
 
