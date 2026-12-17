@@ -19,13 +19,18 @@ endif
 # COMMON SOURCE LIST — both simulators get the same RTL sources.
 # This is the fix: the old verilator branch defined no VERILOG_SOURCES,
 # so Verilator never saw project.sv and died on the DUT instantiation.
+# Build the cleaned stdcell lib only if the PDK exists on this runner
 # =========================================================================
 ifneq ($(GATES),yes)
     SIM_BUILD = sim_build/rtl
 
     VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
     VERILOG_SOURCES += $(wildcard $(PWD)/../macros/nl/*.v)
-    VERILOG_SOURCES += $(CLEAN_LOCAL_CELLS)
+
+    # Only add the cell lib if it was actually produced above
+    ifneq ($(wildcard $(CLEAN_LOCAL_CELLS)),)
+        VERILOG_SOURCES += $(CLEAN_LOCAL_CELLS)
+    endif
 else
     SIM_BUILD = sim_build/gl
     COMPILE_ARGS += -DGL_TEST -DFUNCTIONAL -DSIM
