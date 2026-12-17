@@ -120,6 +120,14 @@ jobs:
           verilator_coverage --write coverage_merged.dat $COV_FILES_REL
           verilator_coverage --annotate coverage_annotated $COV_FILES_REL
 
+      - name: Dump coverage stats format (debug)
+        if: always()
+        run: |
+          echo "=== verilator_coverage --min-count 1 output ==="
+          verilator_coverage --min-count 1 test/coverage_merged.dat 2>&1 | head -n 20 || true
+          echo "=== --min-count 0 ==="
+          verilator_coverage --min-count 0 test/coverage_merged.dat 2>&1 | head -n 10 || true
+
       - name: upload waveform and test results
         if: success() || failure()
         uses: actions/upload-artifact@v7
