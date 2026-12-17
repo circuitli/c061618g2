@@ -416,7 +416,7 @@ jobs:
                 '  reg q_int;' \
                 '  always @(posedge CLK or negedge S or negedge R)' \
                 "    if (!S) q_int <= 1'b1;" \
-                "    else if (!R) q_int <= 0'b0;" \
+                "    else if (!R) q_int <= 1'b0;" \
                 "    else if (V === 1'b1) q_int <= D;" \
                 "  assign Q = (V === 1'b1) ? q_int : 1'bx;" \
                 'endmodule'
