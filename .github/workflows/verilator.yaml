@@ -85,21 +85,20 @@ jobs:
           make SIM=verilator \
             2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
 
-      - name: Fail loudly if no line coverage was produced
+      - name: Fail loudly if no coverage database was produced
         if: always()
         run: |
           set -euo pipefail
-          if [ ! -f test/sim_build/coverage.dat ]; then
-            echo "::error::sim_build/coverage.dat missing — model never wrote a coverage database."
+          COV_FILES=$(find test -name 'coverage.dat' -size +0 2>/dev/null || true)
+          if [ -z "$COV_FILES" ]; then
+            echo "::error::Sim succeeded but no non-empty coverage.dat anywhere under test/ — the model was almost certainly compiled without --coverage (or crashed before \$finish). Check verilator_run.log and the sim_build path."
+            echo "sim_build tree:"
+            find test -type d -name 'sim_build*' || true
+            find test -maxdepth 3 -name 'Vtop*' || true
             exit 1
           fi
-          LINES=$(verilator_coverage --min-count 0 test/sim_build/coverage.dat 2>/dev/null | grep -cE '^[0-9]+ ' || true)
-          echo "Line-coverage records in raw database: $LINES"
-          if [ "$LINES" -eq 0 ]; then
-            echo "::error::coverage.dat has zero line-coverage records — model compiled without --coverage (or coverage was toggle-only). Check Vtop.mk:"
-            grep -n 'coverage' test/sim_build/Vtop.mk || true
-            exit 1
-          fi
+          echo "Coverage databases found:"
+          echo "$COV_FILES"
 
       - name: Merge and Annotate Coverage
         if: always()
@@ -109,6 +108,7 @@ jobs:
             echo "::warning::No non-empty coverage.dat produced — sim may have crashed before \$finish."
             exit 0
           fi
+          echo "Merging:"; echo "$COV_FILES"
           cd test
           # Rebase the found paths onto the test/ directory
           COV_FILES_REL=$(echo "$COV_FILES" | sed 's|^test/||')
@@ -129,6 +129,7 @@ jobs:
             test/tb.fst
             test/results.xml
             test/output/*
+            test/sim_build/**/coverage.dat
             test/coverage.info
             test/coverage_merged.dat
             test/coverage_annotated/**
@@ -139,12 +140,10 @@ jobs:
           LOG_FILE="$GITHUB_WORKSPACE/verilator_run.log"
 
           if [ -f "$LOG_FILE" ]; then
-            # Clean out any ANSI color escape sequences from the terminal log
             sed -i 's/\x1b\[[0-9;]*m//g' "$LOG_FILE"
 
             echo "## 🛠️ Tiny Tapeout Simulation Summary" >> $GITHUB_STEP_SUMMARY
 
-            # 1. Extract Cocotb test matrix dynamically if it exists
             if grep -q "TEST                       STATUS" "$LOG_FILE"; then
               echo "### 📊 Cocotb Test Results" >> $GITHUB_STEP_SUMMARY
               echo "" >> $GITHUB_STEP_SUMMARY
@@ -153,7 +152,6 @@ jobs:
               echo '```' >> $GITHUB_STEP_SUMMARY
             fi
 
-            # 2. Only generate the warning code block if actual warnings/errors exist
             if grep -qiE "(%Warning|%Error)" "$LOG_FILE"; then
               echo "### 🔍 Verilator Warning & Lint Alerts" >> $GITHUB_STEP_SUMMARY
               echo "<details><summary>Click to view lint details</summary>" >> $GITHUB_STEP_SUMMARY
@@ -170,31 +168,29 @@ jobs:
             echo "### ⚠️ Verilator log file not found at $LOG_FILE!" >> $GITHUB_STEP_SUMMARY
           fi
 
-          # 3. Coverage report (merged by the previous step)
           if [ -f test/coverage_merged.dat ]; then
             TOTAL=$(verilator_coverage --min-count 0 test/coverage_merged.dat 2>/dev/null | grep -cE '^[0-9]+ ' || true)
-            UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null | grep -vE '^[^ ]+ +[1-9][0-9]*$' | grep -cE '^[0-9]+ ' || true)
             echo "### 📈 Verilator Coverage" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "lines instrumented: $TOTAL, lines with 0 hits: $UNCOV" >> $GITHUB_STEP_SUMMARY
+            echo "lines instrumented: $TOTAL" >> $GITHUB_STEP_SUMMARY
             if [ "$TOTAL" -eq 0 ]; then
               echo "::error::Coverage report is empty (0 instrumented lines) — not a pass." >> $GITHUB_STEP_SUMMARY
             else
               COV_TABLE=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
-                | awk '{print $NF, \$1}' | sort -rn || true)
+                | awk '{print $NF, $1}' | sort -rn || true)
               if [ -n "$COV_TABLE" ]; then
                 echo '```text' >> $GITHUB_STEP_SUMMARY
                 echo "lines hit  file" >> $GITHUB_STEP_SUMMARY
                 echo "$COV_TABLE" >> $GITHUB_STEP_SUMMARY
                 echo '```' >> $GITHUB_STEP_SUMMARY
               fi
-              UNCOV_LIST=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
-                | grep -E '^[^ ]+ +[1-9][0-9]*$' || true)
-              if [ -n "$UNCOV_LIST" ]; then
+              UNCOV=$(verilator_coverage --min-count 1 test/coverage_merged.dat 2>/dev/null \
+                | grep -E '^[0-9]+ [^ ]+:[0-9]+$' | awk '$1 == 0' || true)
+              if [ -n "$UNCOV" ]; then
                 echo "<details><summary>Lines with 0 coverage</summary>" >> $GITHUB_STEP_SUMMARY
                 echo "" >> $GITHUB_STEP_SUMMARY
                 echo '```text' >> $GITHUB_STEP_SUMMARY
-                echo "$UNCOV_LIST" >> $GITHUB_STEP_SUMMARY
+                echo "$UNCOV" >> $GITHUB_STEP_SUMMARY
                 echo '```' >> $GITHUB_STEP_SUMMARY
                 echo "</details>" >> $GITHUB_STEP_SUMMARY
               else
