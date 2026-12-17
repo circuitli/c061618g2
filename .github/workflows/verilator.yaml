@@ -92,16 +92,16 @@ jobs:
           COV_DAT=$(find test -name 'coverage.dat' -size +0 -print -quit || true)
           if [ -z "$COV_DAT" ]; then
             echo "::error::No non-empty coverage.dat anywhere under test/."
-            echo "sim_build tree:"
             find test -type d -name 'sim_build*' || true
             ls -la test/*.dat 2>/dev/null || true
             exit 1
           fi
           echo "Coverage database: $COV_DAT"
-          LINES=$(grep -cE '^[0-9]+ /' "$COV_DAT" 2>/dev/null || true)
-          echo "Line-coverage records: $LINES"
-          if [ "$LINES" -eq 0 ]; then
-            echo "::error::$COV_DAT has zero line-coverage records — model compiled without --coverage (or toggle-only)."
+          # Verilator .dat records are C-lines (plus the # SystemC::Coverage header).
+          RECORDS=$(grep -cE '^C' "$COV_DAT" || true)
+          echo "Coverage records: $RECORDS"
+          if [ "$RECORDS" -eq 0 ]; then
+            echo "::error::$COV_DAT has no C-records — model compiled without --coverage (or toggle-only)."
             echo "=== first 10 lines of raw database (format reference) ==="
             head -n 10 "$COV_DAT" || true
             exit 1
