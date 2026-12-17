@@ -326,59 +326,82 @@ jobs:
           ' "$DST" > "$DST.tmp" && mv "$DST.tmp" "$DST"
           echo "stage4 awk-name: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 4'. Apply the SAME cleaning to the ihp_* DFF file (if found), then
-          #     self-parse it. It may contain UDP primitives — the table/endtable
-          #     split guard in stage 3 is load-bearing here.
+          # 4'. UDP handling: sg13g2_udp.v holds ihp_dff_* as SEQUENTIAL UDPs,
+          #     which Yosys cannot read. Generate behavioral module wrappers
+          #     instead, with port order asserted against the primitive headers.
           if [ -f ./sg13g2_dff_raw.v ]; then
-            DFF="./sg13g2_dff_clean.v"
-            cp ./sg13g2_dff_raw.v "$DFF"
-            sed -i '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$DFF"
-            sed -i -E 's/\([[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01])([[:space:]]*,[[:space:]]*(strong[01]|weak[01]|pull[01]|highz[01]))?[[:space:]]*\)[[:space:]]*//g' "$DFF"
-            perl -0777 -pe '
-              s{(\bmodule\b.*?\bendmodule\b)}{
-                my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
-                for (my $i = 0; $i < @parts; $i += 2) {
-                  $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
-                }
-                join("", @parts);
-              }gsex;
-            ' -i "$DFF"
-            # Same anonymous-instance naming as stage 4 (share via a small awk
-            # invocation identical to the one above, pointed at $DFF).
-            awk '
-              BEGIN {
-                skip = "^(module|macromodule|primitive|function|task|always|always_comb|always_ff|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|end|wait|table|assign|assert|assume|cover|restrict|specify|define|include|ifdef|ifndef|else|endif|timescale|default)$"
-              }
-              {
-                line = $0
-                gsub(/^[[:space:]]+/, "", line)
-                split(line, a, /[^A-Za-z0-9_$]/)
-                head = a[1]
-                if (head != "" && head !~ skip && line ~ /^\(/) {
-                  n++
-                  sub(/\(/, " yinst_" n " (")
-                  print
-                  next
-                }
-                if (head != "" && head !~ skip && head !~ /^(input|output|inout|wire|reg|tri[01]?|wand|wor|supply[01]|parameter|localparam|integer|real|genvar|event|specify|endmodule|endprimitive|endfunction|endtask|endtable|end|else)$/) {
-                  if (line ~ /^[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(/) {
-                    n++
-                    sub(/\(/, " yinst_" n " (")
-                    print
-                    next
-                  }
-                }
-                print
-              }
-            ' "$DFF" > "$DFF.tmp" && mv "$DFF.tmp" "$DFF"
+            DFF_WRAPPERS="./sg13g2_dff_wrappers.v"
+            : > "$DFF_WRAPPERS"
 
-            echo "=== Yosys DFF-file self-parse pre-flight ==="
-            if ! yosys -p "read_verilog -formal $DFF" > yosys_dff_selfcheck.log 2>&1; then
-              echo "::error::Cleaned ihp_* DFF lib does not parse cleanly:"
+            for c in ihp_dff_r ihp_dff_sr ihp_dff_rs; do
+              # Extract the primitive header port list, e.g. "ret_n = Q, CLK, D, RN"
+              HEADER=$(awk -v cell="$c" '
+                $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1; next }
+                inprim { print; exit }
+              ' ./sg13g2_dff_raw.v || true)
+              if [ -z "$HEADER" ]; then
+                echo "::error::Primitive '$c' not found in sg13g2_dff_raw.v at PDK SHA $PDK_SHA — wrapper cannot be generated."
+                exit 1
+              fi
+
+              # Strip "symbol = " prefix and anything after the closing paren,
+              # normalize whitespace -> bare port list in declaration order
+              PORTS=$(echo "$HEADER" | sed -E 's/^[^=]*=[[:space:]]*//; s/\(.*$//; s/[[:space:]]+/ /g; s/^ //; s/ $//')
+              echo "primitive $c ports: $PORTS"
+
+              # Write the wrapper ONLY if the port list matches the known
+              # signature; fail loudly otherwise (never guess a port order).
+              case "$c:$PORTS" in
+                ihp_dff_r:Q CLK D RN)
+                  cat >> "$DFF_WRAPPERS" <<'V'
+module ihp_dff_r (Q, CLK, D, RN);
+  output reg Q;
+  input CLK, D, RN;
+  always @(posedge CLK or negedge RN)
+    if (!RN) Q <= 1'b0;
+    else     Q <= D;
+endmodule
+V
+                  ;;
+                ihp_dff_sr:Q CLK D SN RN)
+                  cat >> "$DFF_WRAPPERS" <<'V'
+module ihp_dff_sr (Q, CLK, D, SN, RN);
+  output reg Q;
+  input CLK, D, SN, RN;
+  always @(posedge CLK or negedge SN or negedge RN)
+    if      (!RN) Q <= 1'b0;
+    else if (!SN) Q <= 1'b1;
+    else          Q <= D;
+endmodule
+V
+                  ;;
+                ihp_dff_rs:Q CLK D RN SN)
+                  cat >> "$DFF_WRAPPERS" <<'V'
+module ihp_dff_rs (Q, CLK, D, RN, SN);
+  output reg Q;
+  input CLK, D, RN, SN;
+  always @(posedge CLK or negedge RN or negedge SN)
+    if      (!SN) Q <= 1'b1;
+    else if (!RN) Q <= 1'b0;
+    else          Q <= D;
+endmodule
+V
+                  ;;
+                *)
+                  echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrapper to match the dumped UDP table in the step log above."
+                  exit 1
+                  ;;
+              esac
+            done
+
+            # Self-parse the WRAPPERS (modules only — the raw UDP file is never
+            # read by Yosys anywhere in this flow).
+            if ! yosys -p "read_verilog -formal $DFF_WRAPPERS" > yosys_dff_selfcheck.log 2>&1; then
+              echo "::error::Generated DFF wrappers do not parse cleanly:"
               tail -n 40 yosys_dff_selfcheck.log || true
               exit 1
             fi
-            echo "✅ DFF lib self-parse clean ($(grep -c '^[[:space:]]*module' "$DFF" || true) modules)."
+            echo "✅ DFF wrappers generated and self-parse clean."
           fi
 
           # 4b. DIAGNOSTIC B: targeted survival probe.
@@ -398,7 +421,7 @@ jobs:
           #     file first, then the stdcell lib, so ihp_dff_* references resolve.
           echo "=== Yosys lib self-parse pre-flight (with ihp_* definitions) ==="
           YS_SCRIPT=""
-          [ -f ./sg13g2_dff_clean.v ] && YS_SCRIPT="read_verilog -formal ./sg13g2_dff_clean.v; "
+          [ -f ./sg13g2_dff_wrappers.v ] && YS_SCRIPT="read_verilog -formal ./sg13g2_dff_wrappers.v; "
           YS_SCRIPT+="read_verilog -formal $DST; hierarchy -check"
           if ! yosys -p "$YS_SCRIPT" > yosys_lib_selfcheck.log 2>&1; then
             echo "::error::Cleaned stdcell lib does not parse cleanly (see log):"
@@ -444,7 +467,7 @@ jobs:
             MISSING=0
             for c in $CELLS; do
                 if ! grep -qE "^module[[:space:]]+${c}\b" "$DST" \
-                && { [ ! -f ./sg13g2_dff_clean.v ] || ! grep -qE "^module[[:space:]]+${c}\b" ./sg13g2_dff_clean.v; }; then
+                && { [ ! -f ./sg13g2_dff_wrappers.v ] || ! grep -qE "^module[[:space:]]+${c}\b" ./sg13g2_dff_wrappers.v; }; then
                 echo "::error::Cell '$c' instantiated but not a module in the cleaned libs. Instantiated in:"
                 grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
                 MISSING=1
@@ -491,7 +514,9 @@ jobs:
 
           # Build Yosys read script: stdcell lib (cleaned) → netlist → macros
           READ_SCRIPT=""
-          READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
+          [ -f "$GITHUB_WORKSPACE/sg13g2_dff_wrappers.v" ] && \
+            READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_dff_wrappers.v;"
+          READ_SCRIPT+="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v;"
           READ_SCRIPT+=" read_verilog -sv $NETLIST_FILE;"
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
