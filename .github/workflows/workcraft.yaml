@@ -728,7 +728,7 @@ jobs:
           EOF
           sed -i "s|__TARGET_DIR__|${TARGET_DIR//|/\\|}|g" "$GITHUB_WORKSPACE/workcraft_verify.js"
 
-          EXEC_SCRIPT="$GITHUB_WORKSPACE/formal/workcraft_verify.js"
+          EXEC_SCRIPT="$GITHUB_WORKSPACE/workcraft_verify.js"
 
           if [ -n "$LAUNCHER_PATH" ]; then
             echo "🚀 Using launcher path: $LAUNCHER_PATH"
