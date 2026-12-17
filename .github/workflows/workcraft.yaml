@@ -289,7 +289,7 @@ jobs:
           # 3. Join anonymous instances whose open-paren sits on the next line.
           perl -0777 -pe '
             s{(\bmodule\b.*?\bendmodule\b)}{
-              my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
+              my @parts = split(/(\btable\b.*?\bendtable\b)/s, $1);
               for (my $i = 0; $i < @parts; $i += 2) {
                 $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
               }
@@ -338,8 +338,8 @@ jobs:
             perl -0777 -pe '
               s{(\bmodule\b.*?\bendmodule\b)}{
                 my @parts = split(/(\btable\b.*?\bendtable\b)/s, \$1);
-                for (my $$i = 0; $$i < @parts; $i += 2) {
-                  $$parts[$$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
+                for (my $i = 0; $i < @parts; $i += 2) {
+                  $parts[$i] =~ s/\b([A-Za-z_][A-Za-z0-9_]*)\b[ \t]*\n[ \t]*\((?!\*)/$1 (/g;
                 }
                 join("", @parts);
               }gsex;
@@ -444,10 +444,10 @@ jobs:
 
             MISSING=0
             for c in $CELLS; do
-                if ! grep -qE "^module[[:space:]]+$${c}\b" "$$DST" \
+                if ! grep -qE "^module[[:space:]]+${c}\b" "$DST" \
                 && { [ ! -f ./sg13g2_dff_clean.v ] || ! grep -qE "^module[[:space:]]+${c}\b" ./sg13g2_dff_clean.v; }; then
                 echo "::error::Cell '$c' instantiated but not a module in the cleaned libs. Instantiated in:"
-                grep -rlE "\b$${c}\b[[:space:]]*[(:]" "$${SEARCH_FILES[@]}" 2>/dev/null || true
+                grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
                 MISSING=1
               fi
             done
@@ -456,7 +456,7 @@ jobs:
           fi
 
           # 7. Module count gate
-          MODULES=$$(grep -cE '\bmodule\b' "$$DST" || true)
+          MODULES=$(grep -cE '\bmodule\b' "$DST" || true)
           echo "Clean modules: $MODULES"
           if [ "$MODULES" -lt 50 ]; then
             echo "::error::Stdcell lib collapsed to $MODULES modules after cleaning."
