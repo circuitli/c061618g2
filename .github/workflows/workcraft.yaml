@@ -354,38 +354,38 @@ jobs:
               case "$c:$PORTS" in
                 ihp_dff_r:Q CLK D RN)
                   cat >> "$DFF_WRAPPERS" <<'V'
-module ihp_dff_r (Q, CLK, D, RN);
-  output reg Q;
-  input CLK, D, RN;
-  always @(posedge CLK or negedge RN)
-    if (!RN) Q <= 1'b0;
-    else     Q <= D;
-endmodule
-V
+                    module ihp_dff_r (Q, CLK, D, RN);
+                      output reg Q;
+                      input CLK, D, RN;
+                      always @(posedge CLK or negedge RN)
+                        if (!RN) Q <= 1'b0;
+                        else     Q <= D;
+                    endmodule
+                    V
                   ;;
                 ihp_dff_sr:Q CLK D SN RN)
                   cat >> "$DFF_WRAPPERS" <<'V'
-module ihp_dff_sr (Q, CLK, D, SN, RN);
-  output reg Q;
-  input CLK, D, SN, RN;
-  always @(posedge CLK or negedge SN or negedge RN)
-    if      (!RN) Q <= 1'b0;
-    else if (!SN) Q <= 1'b1;
-    else          Q <= D;
-endmodule
-V
+                    module ihp_dff_sr (Q, CLK, D, SN, RN);
+                      output reg Q;
+                      input CLK, D, SN, RN;
+                      always @(posedge CLK or negedge SN or negedge RN)
+                        if      (!RN) Q <= 1'b0;
+                        else if (!SN) Q <= 1'b1;
+                        else          Q <= D;
+                    endmodule
+                    V
                   ;;
                 ihp_dff_rs:Q CLK D RN SN)
                   cat >> "$DFF_WRAPPERS" <<'V'
-module ihp_dff_rs (Q, CLK, D, RN, SN);
-  output reg Q;
-  input CLK, D, RN, SN;
-  always @(posedge CLK or negedge RN or negedge SN)
-    if      (!SN) Q <= 1'b1;
-    else if (!RN) Q <= 1'b0;
-    else          Q <= D;
-endmodule
-V
+                    module ihp_dff_rs (Q, CLK, D, RN, SN);
+                      output reg Q;
+                      input CLK, D, RN, SN;
+                      always @(posedge CLK or negedge RN or negedge SN)
+                        if      (!SN) Q <= 1'b1;
+                        else if (!RN) Q <= 1'b0;
+                        else          Q <= D;
+                    endmodule
+                    V
                   ;;
                 *)
                   echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrapper to match the dumped UDP table in the step log above."
