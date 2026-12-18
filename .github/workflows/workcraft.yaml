@@ -717,10 +717,20 @@ jobs:
           echo "ifdef guards: $(grep -c '\`ifdef' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
 
           echo "🧹 Normalizing netlist via Yosys..."
-          yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
+          yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; \
+            splitnets -ports -format plain; rename -enumerate; opt_clean; \
+            write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
 
           # After yosys produces the combined file, strip any residual strength specs
           sed -i -E 's/\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01]|input|output|inout|reg)([[:space:]]*)\([^)]*\)/\1\2/g' "$COMBINED_FILE"
+
+          # ── Debug: probe combined netlist for known Workcraft parser rejects ──
+          echo "=== Workcraft import probe: known problem constructs ==="
+          grep -nE '^[[:space:]]*assign' "$COMBINED_FILE" | head -n 20 || true
+          grep -nE "[0-9]+'[bhd][0-9a-fxz_]+" "$COMBINED_FILE" | head -n 20 || true
+          grep -nE '\\[^[:space:]]+[[:space:]]*;' "$COMBINED_FILE" | head -n 20 || true
+          grep -nE '\b(always|initial|function|specify|parameter|defparam)\b' "$COMBINED_FILE" | head -n 20 || true
+          echo "=== end probe ==="
 
           echo "🔎 Hunting for the actual launcher file..."
           LAUNCHER_PATH=""
