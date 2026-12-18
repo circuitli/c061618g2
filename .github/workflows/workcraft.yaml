@@ -701,11 +701,8 @@ jobs:
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
-          # Build Yosys read script: stdcell lib (cleaned) → netlist → macros
-          READ_SCRIPT=""
-          [ -f "$GITHUB_WORKSPACE/sg13g2_dff_wrappers.v" ] && \
-            READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_dff_wrappers.v; "
-          READ_SCRIPT+="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v; "
+          # Top-level netlist + cleaned stdcell lib ONLY — no sg13g2_dff_wrappers.v here.
+          READ_SCRIPT="read_verilog -formal $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v; "
           READ_SCRIPT+="read_verilog -sv $NETLIST_FILE; "
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
@@ -713,12 +710,13 @@ jobs:
             done
           fi
 
-          echo "clean.v lines: $(wc -l < $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v)"
-          echo "ifdef guards: $(grep -c '\`ifdef' $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v || true)"
-
-          echo "🧹 Normalizing netlist via Yosys..."
-          yosys -p "${READ_SCRIPT} hierarchy -check; proc; flatten; opt_clean; \
-            splitnets -ports -format plain; rename -enumerate; opt_clean; \
+          yosys -p "${READ_SCRIPT} \
+            hierarchy -check; \
+            proc; flatten; \
+            techmap; opt; \
+            splitnets -ports -format plain; \
+            rename -enumerate; \
+            opt_clean; \
             write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
 
           # After yosys produces the combined file, strip any residual strength specs
