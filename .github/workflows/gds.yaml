@@ -5,6 +5,8 @@ on:
     branches:
       - main
     paths:
+      - 'shuttle.name'
+      - 'pdk.name'
       - 'pdk.sha'
       - 'src/*.*'
       - 'src/*/*.v'
@@ -43,6 +45,25 @@ jobs:
           submodules: recursive
           # 2. Prevent stale build snapshots from sticking around
           clean: true 
+
+      - name: Read pins
+        id: pins
+        run: |
+          PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
+          SHUTTLE=$(tr -d '[:space:]' < shuttle.name)
+          [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha invalid"; exit 1; }
+          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|gf180mcuD)$ ]] || { echo "::error::pdk.name is not a supported PDK"; exit 1; }
+          [[ "$SHUTTLE" =~ ^tt[a-z0-9]+$ ]] || { echo "::error::shuttle.name invalid"; exit 1; }
+          # Shuttle/PDK consistency: pairs that must not be crossed
+          case "$PDK_NAME/$SHUTTLE" in
+            ihp-sg13g2/ttihp*)  ;;
+            gf180mcuD/ttgf*)    ;;
+            *) echo "::error::PDK '$PDK_NAME' does not match shuttle '$SHUTTLE'"; exit 1 ;;
+          esac
+          echo "PDK_NAME=$PDK_NAME" >> "$GITHUB_OUTPUT"
+          echo "PDK_SHA=$PDK_SHA" >> "$GITHUB_OUTPUT"
+          echo "SHUTTLE=$SHUTTLE" >> "$GITHUB_OUTPUT"
 
       # 🔍 1. EXTRACT RUN ID (Handles manual buttons natively)
       - name: Resolve Macro Run ID
@@ -90,9 +111,9 @@ jobs:
           fi
 
       - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@ttihp26b
+        uses: TinyTapeout/tt-gds-action@${{ steps.pins.outputs.SHUTTLE }}
         with:
-          pdk: ihp-sg13g2
+          pdk: ${{ steps.pdk.outputs.PDK_NAME }}
 
   pdk-drift-check:
     runs-on: ubuntu-24.04
@@ -108,7 +129,7 @@ jobs:
           PINNED=$(tr -d '[:space:]' < pdk.sha)
 
           # Pull the action's own tool pin file at the exact ref we consume
-          ACTION_REF="ttihp26b"
+          ACTION_REF="${{ steps.pins.outputs.SHUTTLE }}"
           gh api "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${ACTION_REF}" \
             --jq '.content' | base64 -d > tool_versions.txt || {
             echo "::warning::tool_versions.txt not found at ${ACTION_REF} — cannot check PDK drift."
@@ -116,8 +137,8 @@ jobs:
           }
           cat tool_versions.txt
 
-          ACTION_PDK=$(grep -oE '[0-9a-f]{40}' tool_versions.txt | sed -n 1p || true)
-          if [ -z "$ACTION_PDK" ]; then
+          ACTION_PDK=$(grep -B2 -A2 "${{ steps.pdk.outputs.PDK_NAME }}" tool_versions.txt \
+            | grep -oE '[0-9a-f]{40}' | sed -n 1p || true)          if [ -z "$ACTION_PDK" ]; then
             echo "::warning::Could not extract a PDK SHA from tool_versions.txt — check manually on bump."
             exit 0
           fi
@@ -132,7 +153,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Run Tiny Tapeout Precheck
-        uses: TinyTapeout/tt-gds-action/precheck@ttihp26b
+        uses: TinyTapeout/tt-gds-action/precheck@${{ steps.pins.outputs.SHUTTLE }}
           
   gl_test:
     needs: gds
@@ -187,7 +208,7 @@ jobs:
           ls -R macros/
 
       - name: GL test
-        uses: TinyTapeout/tt-gds-action/gl_test@ttihp26b
+        uses: TinyTapeout/tt-gds-action/gl_test@${{ steps.pins.outputs.SHUTTLE }}
 
   viewer:
     needs: [gds]
@@ -196,6 +217,6 @@ jobs:
       pages: write # to deploy to Pages
       id-token: write # to verify the deployment originates from an appropriate source
     steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@ttihp26b
+      - uses: TinyTapeout/tt-gds-action/viewer@${{ steps.pins.outputs.SHUTTLE }}
 
   

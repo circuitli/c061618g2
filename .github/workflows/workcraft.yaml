@@ -163,8 +163,11 @@ jobs:
           export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
           rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
           mkdir -p "$TARGET_PDK_DIR"
-          git clone --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git "$TEMP_CLONE_DIR"
-          cd "$TEMP_CLONE_DIR"
+          case "$PDK_NAME" in
+            ihp-sg13g2) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
+            gf180mcuD)  PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
+          esac
+          git clone --depth 1 "$PDK_REPO" "$TEMP_CLONE_DIR"          cd "$TEMP_CLONE_DIR"
           git fetch --depth 1 origin "$PDK_SHA"
           git checkout "$PDK_SHA"
           git submodule update --init --recursive
