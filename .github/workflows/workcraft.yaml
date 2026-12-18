@@ -678,6 +678,8 @@ jobs:
         id: workcraft
         working-directory: /home/runner/workcraft-src/workcraft
         shell: bash
+        env:
+          NETLIST_ABS: ${{ github.workspace }}/test/combined_netlist.v
         run: |
           set -euo pipefail
 
@@ -759,8 +761,6 @@ jobs:
 
           export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
           echo "Using JAVA_HOME: ${JAVA_HOME}"
-
-          echo "NETLIST_ABS=$GITHUB_WORKSPACE/test/combined_netlist.v" >> "$GITHUB_ENV"
 
           EXEC_ARGS="-exec import workcraft'; open -p '$TARGET_DIR'; verify' -dir $GITHUB_WORKSPACE"
 
