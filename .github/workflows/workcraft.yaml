@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'pdk.name'
       - 'pdk.sha'
       - 'formal/project.js'
       - 'formal/project.xml'
@@ -62,8 +63,11 @@ jobs:
         id: pdk
         run: |
           PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
           [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
+          [[ "$PDK_NAME" =~ ^[a-z0-9-]+$ ]] || { echo "::error::pdk.name is not a valid family name"; exit 1; }
           echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
+          echo "PDK_NAME=$PDK_NAME" >> $GITHUB_OUTPUT
 
       # 🔍 1. RESOLVE RUN ID + DIAGNOSE ARTIFACT PRESENCE (no more blind exit 1)
       - name: Resolve Macro Run ID
@@ -152,35 +156,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-
-          # 1. Define clean workspace target directory variables
           export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
           export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
-          
           rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
           mkdir -p "$TARGET_PDK_DIR"
-          
-          echo "📥 Performing native source clone..."
-          # 2. Clone the full repository structure to a temporary folder
           git clone --depth 1 https://github.com/IHP-GmbH/IHP-Open-PDK.git "$TEMP_CLONE_DIR"
           cd "$TEMP_CLONE_DIR"
           git fetch --depth 1 origin "$PDK_SHA"
           git checkout "$PDK_SHA"
           git submodule update --init --recursive
-          
-          echo "📁 Moving internal process folder to eliminate double nesting..."
-          # 3. Move the internal process folder directly to where LibreLane expects it
-          # This extracts 'ihp-pdk_repo/ihp-sg13g2' straight to 'pdk/ihp-sg13g2'
-          mv "$TEMP_CLONE_DIR/ihp-sg13g2" "$TARGET_PDK_DIR/"
-          
-          # 4. Clean up the empty temporary download directory
+          mv "$TEMP_CLONE_DIR/$PDK_NAME" "$TARGET_PDK_DIR/"
           rm -rf "$TEMP_CLONE_DIR"
-          
-          # 5. Export environment tracking configurations
           echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
-          echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
+          echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       - name: Configure Gradle retries
         run: |

@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'pdk.name'
       - 'pdk.sha'
       - 'src/**'
       - 'test/**'
@@ -42,8 +43,11 @@ jobs:
         id: pdk
         run: |
           PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
           [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
+          [[ "$PDK_NAME" =~ ^[a-z0-9-]+$ ]] || { echo "::error::pdk.name is not a valid family name"; exit 1; }
           echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
+          echo "PDK_NAME=$PDK_NAME" >> $GITHUB_OUTPUT
           
       # 🔍 1. EXTRACT RUN ID (Handles manual buttons natively)
       - name: Resolve Macro Run ID
@@ -113,25 +117,17 @@ jobs:
       - name: Install and Run PDK Downloader (ciel, pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-
-          # 1. Install ciel (the open-source IHP PDK version manager)
           python3 -m pip install ciel==2.6.1
-
-          # 2. Pull the manifest-pinned PDK (same SHA as every other workflow)
-          python3 -m ciel enable --pdk-family ihp-sg13g2 "${{ steps.pdk.outputs.PDK_SHA }}"
-
-          # 3. Create the flat path layout expected by LibreLane / the Makefile
+          python3 -m ciel enable --pdk-family "$PDK_NAME" "$PDK_SHA"
           mkdir -p /home/runner/pdk
-
-          # 4. Locate where ciel placed the versioned dir and symlink it
-          CIEL_DIR=$(find /home/runner/ -type d -name "ihp-sg13g2" -path "*/versions/*" | head -n 1)
-          ln -s "$CIEL_DIR" /home/runner/pdk/ihp-sg13g2
-
-          # 5. Export environment tracking configurations
+          CIEL_DIR=$(find /home/runner/ -type d -name "$PDK_NAME" -path "*/versions/*" | head -n 1)
+          ln -s "$CIEL_DIR" "/home/runner/pdk/$PDK_NAME"
           echo "PDK_ROOT=/home/runner/pdk" >> $GITHUB_ENV
-          echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
+          echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       - name: Run tests
         run: |

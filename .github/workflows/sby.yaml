@@ -20,6 +20,7 @@ on:
     branches:
       - main
     paths:
+      - 'pdk.name'
       - 'pdk.sha'
       - 'src/*/**'
       - 'src/*.sv'
@@ -53,8 +54,11 @@ jobs:
         id: pdk
         run: |
           PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
+          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
           [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
+          [[ "$PDK_NAME" =~ ^[a-z0-9-]+$ ]] || { echo "::error::pdk.name is not a valid family name"; exit 1; }
           echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
+          echo "PDK_NAME=$PDK_NAME" >> $GITHUB_OUTPUT
 
       - name: Cache ciel PDK versions
         uses: actions/cache@v4
@@ -62,26 +66,20 @@ jobs:
           path: /home/runner/.ciel
           key: ciel-ihp-sg13g2-${{ steps.pdk.outputs.PDK_SHA }}
 
-      - name: Install and Run PDK Downloader Directly
+      - name: Install and Run PDK Downloader (ciel, pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
-          # 1. Install ciel (the open-source IHP PDK version manager)
+          set -eo pipefail
           python3 -m pip install ciel==2.6.1
-
-          # 2. Pull the manifest-pinned PDK (same SHA as every other workflow)
-          python3 -m ciel enable --pdk-family ihp-sg13g2 "${{ steps.pdk.outputs.PDK_SHA }}"
-
-          # 3. Create the flat path layout required by your simulations
+          python3 -m ciel enable --pdk-family "$PDK_NAME" "$PDK_SHA"
           mkdir -p /home/runner/pdk
-
-          # 4. Locate where ciel placed the versioned directory assets and symlink it
-          CIEL_DIR=$(find /home/runner/ -type d -name "ihp-sg13g2" -path "*/versions/*" | head -n 1)
-          ln -s "$CIEL_DIR" /home/runner/pdk/ihp-sg13g2
-
-          # 5. Export environment variables to expose paths to subsequent tools
+          CIEL_DIR=$(find /home/runner/ -type d -name "$PDK_NAME" -path "*/versions/*" | head -n 1)
+          ln -s "$CIEL_DIR" "/home/runner/pdk/$PDK_NAME"
           echo "PDK_ROOT=/home/runner/pdk" >> $GITHUB_ENV
-          echo "PDK=ihp-sg13g2" >> $GITHUB_ENV
+          echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       - name: Install OSS CAD Suite
         uses: YosysHQ/setup-oss-cad-suite@v4
@@ -100,8 +98,8 @@ jobs:
         working-directory: formal
         run: |
           # 1. Copy the un-scrubbed host PDK asset to the current repository directory root
-          cp /home/runner/pdk/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v ./sg13g2_stdcell_clean.v
-          
+          cp "/home/runner/pdk/${{ steps.pdk.outputs.PDK_NAME }}/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v" ./sg13g2_stdcell_clean.v
+
           # 2. Strip structural specify timing blocks that contain the ifnone errors
           sed -i '/specify/,/endspecify/d' ./sg13g2_stdcell_clean.v
           
