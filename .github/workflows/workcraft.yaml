@@ -727,6 +727,7 @@ jobs:
           grep -nE "[0-9]+'[bhd][0-9a-fxz_]+" "$COMBINED_FILE" | head -n 20 || true
           grep -nE '\\[^[:space:]]+[[:space:]]*;' "$COMBINED_FILE" | head -n 20 || true
           grep -nE '\b(always|initial|function|specify|parameter|defparam)\b' "$COMBINED_FILE" | head -n 20 || true
+          awk '/^module/,/^\);/' "$COMBINED_FILE" | grep -n '\\' || true
           echo "=== end probe ==="
 
           echo "🔎 Hunting for the actual launcher file..."
