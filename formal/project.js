@@ -10,8 +10,8 @@ var work;
 try {
     work = importCircuitVerilog(designFile, "tt_um_c061618g2_bypass");
 } catch (e) {
-    println("---- Verilog import exception ----");
-    println(e);
+    print("---- Verilog import exception ----");
+    print(e);
     throw e;
 }
 
