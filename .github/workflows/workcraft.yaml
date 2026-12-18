@@ -721,6 +721,18 @@ jobs:
           # After yosys produces the combined file, strip any residual strength specs
           sed -i -E 's/\b(wire|tri[01]|tri|wand|wor|wiredor|wiredand|trireg|supply[01]|input|output|inout|reg)([[:space:]]*)\([^)]*\)/\1\2/g' "$COMBINED_FILE"
 
+          # Sanitize escaped identifiers: \a/b[0] → a_b_0  (legal plain identifier)
+          perl -pe '
+            s/\\([^\s]+)\s/ do { my $n = $1; $n =~ s{[\/\.\[\]\$\\]}{_}g; "$n " } /ge;
+          ' "$COMBINED_FILE" > "$COMBINED_FILE.san" && mv "$COMBINED_FILE.san" "$COMBINED_FILE"
+
+          # Hard gate: no backslashes may survive
+          if grep -c '\\' "$COMBINED_FILE" | grep -qv '^0$'; then
+            echo "::error::Escaped identifiers survived sanitization:"
+            grep -n '\\' "$COMBINED_FILE" | head -n 10 || true
+            exit 1
+          fi
+
           # ── Debug: probe combined netlist for known Workcraft parser rejects ──
           echo "=== Workcraft import probe: known problem constructs ==="
           grep -nE '^[[:space:]]*assign' "$COMBINED_FILE" | head -n 20 || true
