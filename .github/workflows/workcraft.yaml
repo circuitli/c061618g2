@@ -714,7 +714,8 @@ jobs:
           fi
 
           yosys -p "${READ_SCRIPT} hierarchy -check; flatten; opt_clean; \
-            splitnets -ports -format plain; rename -enumerate; \
+            splitnets -ports -format plain; \
+            autoname; \
             write_verilog -noattr -noexpr -nohex $COMBINED_FILE"
 
           # After yosys produces the combined file, strip any residual strength specs
