@@ -45,7 +45,7 @@ jobs:
           PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
           PDK_NAME=$(tr -d '[:space:]' < pdk.name)
           [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
-          [[ "$PDK_NAME" =~ ^[a-z0-9-]+$ ]] || { echo "::error::pdk.name is not a valid family name"; exit 1; }
+          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|gf180mcuD)$ ]] || { echo "::error::pdk.name is not a supported PDK"; exit 1; }
           echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
           echo "PDK_NAME=$PDK_NAME" >> $GITHUB_OUTPUT
           
@@ -112,7 +112,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /home/runner/.ciel
-          key: ciel-ihp-sg13g2-${{ steps.pdk.outputs.PDK_SHA }}
+          key: ciel-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
   
       - name: Install and Run PDK Downloader (ciel, pinned)
         env:
