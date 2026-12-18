@@ -5,7 +5,7 @@
 // Disable the automated background directory scanning via the real framework API
 setConfigVar("VerilogImporter.searchPaths", "");
 
-var designFile = "../test/combined_netlist.v";
+var designFile = java.lang.System.getenv("NETLIST_ABS");
 var work;
 try {
     work = importCircuitVerilog(designFile, "tt_um_c061618g2_bypass");
