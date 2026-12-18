@@ -6,6 +6,11 @@
 setConfigVar("VerilogImporter.searchPaths", "");
 
 var designFile = java.lang.System.getenv("NETLIST_ABS");
+if (designFile == null) {
+    throw new Error("NETLIST_ABS env var not set — check workflow step env.");
+}
+print("Import target: " + designFile);
+
 var work;
 try {
     work = importCircuitVerilog(designFile, "tt_um_c061618g2_bypass");
