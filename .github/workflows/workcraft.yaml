@@ -733,6 +733,10 @@ jobs:
             exit 1
           fi
 
+          echo "=== Modules in combined netlist ==="
+          grep -nE '^module' "$COMBINED_FILE" | head -n 30 || true
+          echo "=== total: $(grep -cE '^module' "$COMBINED_FILE" || true) ==="
+
           # ── Debug: probe combined netlist for known Workcraft parser rejects ──
           echo "=== Workcraft import probe: known problem constructs ==="
           grep -nE '^[[:space:]]*assign' "$COMBINED_FILE" | head -n 20 || true
