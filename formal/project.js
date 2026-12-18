@@ -6,7 +6,14 @@
 setConfigVar("VerilogImporter.searchPaths", "");
 
 var designFile = "../test/combined_netlist.v";
-var work = importCircuitVerilog(designFile, "tt_um_c061618g2_bypass");
+var work;
+try {
+    work = importCircuitVerilog(designFile, "tt_um_c061618g2_bypass");
+} catch (e) {
+    println("---- Verilog import exception ----");
+    println(e);
+    throw e;
+}
 
 if (work == null) {
     print("❌ ERROR: Failed to parse the top-level structural gate netlist.");
