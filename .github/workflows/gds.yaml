@@ -162,27 +162,20 @@ jobs:
           echo "version=$BUNDLED" >> "$GITHUB_OUTPUT"
           echo "✅ tt-gds-action@${ACTION_REF} bundles LibreLane ${BUNDLED} for ihp-sg13g2"
 
-      - name: Resolve PDK SHA from tt template
+      - name: Resolve PDK SHA from tt template submodule
         id: pdksha
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TEMPLATE: ${{ env.TEMPLATE_REPO }}
-          TAG: ${{ steps.actionref.outputs.ref }}   # ttihp27a
+          ACTION_REF: ${{ steps.actionref.outputs.ref }}
         run: |
           set -euo pipefail
-          # Resolve the action tag against the template repo first; fall back
-          # to the template's default branch HEAD if the tag doesn't exist there.
-          SHA=$(gh api "repos/${TEMPLATE}/git/trees/${TAG}" \
-            --jq '.tree[] | select(.path=="IHP-Open-PDK") | .sha' 2>/dev/null || true)
-          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            SHA=$(gh api "repos/${TEMPLATE}/git/trees/HEAD" \
-              --jq '.tree[] | select(.path=="IHP-Open-PDK") | .sha')
-          fi
+          # ttihp27a -> tinytapeout-ihp-27a (hyphens on BOTH sides of the version)
+          TEMPLATE=$(echo "$ACTION_REF" | sed -E 's/^ttihp([0-9]+[a-z]?)$/tinytapeout-ihp-\1/')
+          echo "Template repo: ${TEMPLATE}"
+          SHA=$(gh api "repos/TinyTapeout/${TEMPLATE}/git/trees/HEAD" \
+            --jq '.tree[] | select(.path=="IHP-Open-PDK") | .sha' || true)
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "::error::No 40-char IHP-Open-PDK submodule SHA found in ${TEMPLATE} (tag ${TAG} or HEAD)."
-            exit 1
-          }
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+            echo "::error::No 40-char IHP-Open-PDK submodule SHA found in TinyTapeout/${TEMPLATE} — resolve it manually."
             exit 1
           }
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
