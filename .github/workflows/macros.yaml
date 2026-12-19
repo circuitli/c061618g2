@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Match the LibreLane bundled inside tt-gds-action@ttihp26b.
-  # Confirm with: git show ttihp26b:action.yml | grep LIBRELANE_VERSION
+  # Match the LibreLane bundled inside tt-gds-action@ttihp27a.
+  # Confirm with: git show ttihp27a:action.yml | grep LIBRELANE_VERSION
   LIBRELANE_VERSION: "3.0.18"
 
 jobs:
