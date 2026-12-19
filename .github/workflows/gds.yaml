@@ -136,13 +136,20 @@ jobs:
           PINNED=$(tr -d '[:space:]' < pdk.sha)
           [[ -n "$SHUTTLE" ]] || { echo "::error::shuttle pin missing from gds job outputs"; exit 1; }
 
-          # 1. Search the entire tree for anything version-like
+          # 1. Tree search — empty result is VALID information, not an error
+          echo "=== tree paths matching version/txt/sha ==="
           gh api "repos/TinyTapeout/tt-gds-action/git/trees/ttihp26b?recursive=1" \
-            --jq '.tree[].path' | grep -iE 'version|tool_ver|\.txt|\.sha'
+            --jq '.tree[].path' > tree.txt || true
+          grep -iE 'version|tool_ver|\.txt|\.sha' tree.txt > hits.txt || true
+          if [ -s hits.txt ]; then cat hits.txt; else
+            echo "(no matches — dumping full tree)"; cat tree.txt
+          fi
 
-          # 2. Check whether action.yml itself pins the PDK SHA (env block or input default)
+          # 2. action.yml probe
+          echo "=== action.yml pdk/sha lines ==="
           gh api repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=ttihp26b \
-            --jq '.content' | base64 -d | grep -nE 'sha|ihp|pdk|PDK'
+            --jq '.content' | base64 -d > action_probe.yml || true
+          grep -nE 'sha|ihp|pdk|PDK' action_probe.yml || echo "(no matches in action.yml)"
 
           HTTP=$(gh api -i "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${SHUTTLE}" \
             --jq '.content' > tool_versions.b64 2>api_headers.txt; head -n 1 api_headers.txt | grep -oE '[0-9]{3}' || echo 000) || true
