@@ -136,6 +136,14 @@ jobs:
           PINNED=$(tr -d '[:space:]' < pdk.sha)
           [[ -n "$SHUTTLE" ]] || { echo "::error::shuttle pin missing from gds job outputs"; exit 1; }
 
+          # 1. Search the entire tree for anything version-like
+          gh api "repos/TinyTapeout/tt-gds-action/git/trees/ttihp26b?recursive=1" \
+            --jq '.tree[].path' | grep -iE 'version|tool_ver|\.txt|\.sha'
+
+          # 2. Check whether action.yml itself pins the PDK SHA (env block or input default)
+          gh api repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=ttihp26b \
+            --jq '.content' | base64 -d | grep -nE 'sha|ihp|pdk|PDK'
+
           HTTP=$(gh api -i "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${SHUTTLE}" \
             --jq '.content' > tool_versions.b64 2>api_headers.txt; head -n 1 api_headers.txt | grep -oE '[0-9]{3}' || echo 000) || true
           if [ "$HTTP" = "404" ]; then
