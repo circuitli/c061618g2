@@ -136,11 +136,15 @@ jobs:
           PINNED=$(tr -d '[:space:]' < pdk.sha)
           [[ -n "$SHUTTLE" ]] || { echo "::error::shuttle pin missing from gds job outputs"; exit 1; }
 
-          gh api "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${SHUTTLE}" \
-            --jq '.content' | base64 -d > tool_versions.txt || {
-            echo "::error::tool_versions.txt not found at ${SHUTTLE} — cannot check PDK drift."
+          HTTP=$(gh api -i "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${SHUTTLE}" \
+            --jq '.content' > tool_versions.b64 2>api_headers.txt; head -n 1 api_headers.txt | grep -oE '[0-9]{3}' || echo 000) || true
+          if [ "$HTTP" = "404" ]; then
+            echo "::error::tool_versions.txt not found at ref ${SHUTTLE} — dumping repo root to locate the real path:"
+            gh api "repos/TinyTapeout/tt-gds-action/contents?ref=${SHUTTLE}" --jq '.[].name' || true
+            echo "If the file has a new name/path, update this step (see tt-spec: PDK Bump Checklist #1)."
             exit 1
-          }
+          fi
+          base64 -d < tool_versions.b64 > tool_versions.txt
           cat tool_versions.txt
 
           ACTION_PDK=$(grep -A2 -B2 "$PDK_NAME" tool_versions.txt \
