@@ -119,6 +119,7 @@ jobs:
           pdk: ${{ steps.pdk.outputs.PDK_NAME }}
 
   pdk-drift-check:
+    needs: gds          # <-- required, for the outputs below
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repo
@@ -127,21 +128,23 @@ jobs:
       - name: Compare pdk.sha against tt-gds-action bundled PDK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHUTTLE: ${{ needs.gds.outputs.shuttle }}
+          PDK_NAME: ${{ needs.gds.outputs.pdk_name }}
         run: |
           set -euo pipefail
           PINNED=$(tr -d '[:space:]' < pdk.sha)
+          [[ -n "$SHUTTLE" ]] || { echo "::error::shuttle pin missing from gds job outputs"; exit 1; }
 
-          # Pull the action's own tool pin file at the exact ref we consume
-          ACTION_REF="${{ steps.pins.outputs.SHUTTLE }}"
-          gh api "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${ACTION_REF}" \
+          gh api "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${SHUTTLE}" \
             --jq '.content' | base64 -d > tool_versions.txt || {
-            echo "::warning::tool_versions.txt not found at ${ACTION_REF} — cannot check PDK drift."
-            exit 0
+            echo "::error::tool_versions.txt not found at ${SHUTTLE} — cannot check PDK drift."
+            exit 1
           }
           cat tool_versions.txt
 
-          ACTION_PDK=$(grep -B2 -A2 "${{ steps.pdk.outputs.PDK_NAME }}" tool_versions.txt \
-            | grep -oE '[0-9a-f]{40}' | sed -n 1p || true)          if [ -z "$ACTION_PDK" ]; then
+          ACTION_PDK=$(grep -A2 -B2 "$PDK_NAME" tool_versions.txt \
+            | grep -oE '[0-9a-f]{40}' | sed -n 1p || true)   
+          if [ -z "$ACTION_PDK" ]; then
             echo "::warning::Could not extract a PDK SHA from tool_versions.txt — check manually on bump."
             exit 0
           fi
