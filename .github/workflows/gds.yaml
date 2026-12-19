@@ -116,7 +116,7 @@ jobs:
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttihp26b
         with:
-          pdk: ${{ steps.pdk.outputs.PDK_NAME }}
+          pdk: ${{ steps.pins.outputs.PDK_NAME }}
 
   pdk-drift-check:
     needs: gds          # <-- required, for the outputs below
@@ -130,6 +130,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHUTTLE: ${{ needs.gds.outputs.shuttle }}
           PDK_NAME: ${{ needs.gds.outputs.pdk_name }}
+          ACTION_REF: ${{ needs.gds.outputs.shuttle }}
         run: |
           set -euo pipefail
           PINNED=$(tr -d '[:space:]' < pdk.sha)
