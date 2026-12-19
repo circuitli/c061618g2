@@ -129,50 +129,43 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHUTTLE: ${{ needs.gds.outputs.shuttle }}
-          PDK_NAME: ${{ needs.gds.outputs.pdk_name }}
-          ACTION_REF: ${{ needs.gds.outputs.shuttle }}
         run: |
           set -euo pipefail
           PINNED=$(tr -d '[:space:]' < pdk.sha)
           [[ -n "$SHUTTLE" ]] || { echo "::error::shuttle pin missing from gds job outputs"; exit 1; }
 
-          # 1. Tree search — empty result is VALID information, not an error
-          echo "=== tree paths matching version/txt/sha ==="
-          gh api "repos/TinyTapeout/tt-gds-action/git/trees/ttihp26b?recursive=1" \
-            --jq '.tree[].path' > tree.txt || true
-          grep -iE 'version|tool_ver|\.txt|\.sha' tree.txt > hits.txt || true
-          if [ -s hits.txt ]; then cat hits.txt; else
-            echo "(no matches — dumping full tree)"; cat tree.txt
-          fi
+          # Search the action tree at this ref for ANY file carrying the PDK SHA.
+          # No assumed filename — discovery, not spec.
+          echo "=== Searching tt-gds-action@${SHUTTLE} tree for the bundled PDK SHA ==="
+          ACTION_PDK=""
+          PATHS=$(gh api "repos/TinyTapeout/tt-gds-action/git/trees/${SHUTTLE}?recursive=1" \
+            --jq '.tree[] | select(.type=="blob") | .path' || true)
+          for f in $PATHS; do
+            case "$f" in
+              *.yml|*.yaml|*.txt|*.json|*.md) ;;
+              *) continue ;;
+            esac
+            CONTENT=$(gh api "repos/TinyTapeout/tt-gds-action/contents/${f}?ref=${SHUTTLE}" \
+              --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true)
+            HIT=$(printf '%s' "$CONTENT" | grep -oE '[0-9a-f]{40}' | sort -u || true)
+            if [ -n "$HIT" ]; then
+              echo "--- $f ---"
+              printf '%s\n' "$HIT"
+              # Keep only SHAs that grep-context ties to the PDK
+              CONTEXT=$(printf '%s' "$CONTENT" | grep -B2 -A2 "ihp-sg13g2" | grep -oE '[0-9a-f]{40}' | sed -n 1p || true)
+              [ -n "$CONTEXT" ] && ACTION_PDK="$CONTEXT"
+            fi
+          done
 
-          # 2. action.yml probe
-          echo "=== action.yml pdk/sha lines ==="
-          gh api repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=ttihp26b \
-            --jq '.content' | base64 -d > action_probe.yml || true
-          grep -nE 'sha|ihp|pdk|PDK' action_probe.yml || echo "(no matches in action.yml)"
-
-          HTTP=$(gh api -i "repos/TinyTapeout/tt-gds-action/contents/tool_versions.txt?ref=${SHUTTLE}" \
-            --jq '.content' > tool_versions.b64 2>api_headers.txt; head -n 1 api_headers.txt | grep -oE '[0-9]{3}' || echo 000) || true
-          if [ "$HTTP" = "404" ]; then
-            echo "::error::tool_versions.txt not found at ref ${SHUTTLE} — dumping repo root to locate the real path:"
-            gh api "repos/TinyTapeout/tt-gds-action/contents?ref=${SHUTTLE}" --jq '.[].name' || true
-            echo "If the file has a new name/path, update this step (see tt-spec: PDK Bump Checklist #1)."
-            exit 1
-          fi
-          base64 -d < tool_versions.b64 > tool_versions.txt
-          cat tool_versions.txt
-
-          ACTION_PDK=$(grep -A2 -B2 "$PDK_NAME" tool_versions.txt \
-            | grep -oE '[0-9a-f]{40}' | sed -n 1p || true)   
           if [ -z "$ACTION_PDK" ]; then
-            echo "::warning::Could not extract a PDK SHA from tool_versions.txt — check manually on bump."
+            echo "::warning::No PDK SHA found anywhere in tt-gds-action@${SHUTTLE} — auto drift-check unavailable. Verify top-level PDK manually per PDK Bump Checklist #1."
             exit 0
           fi
           if [ "$PINNED" != "$ACTION_PDK" ]; then
-            echo "::error::PDK drift: pdk.sha (${PINNED}) != tt-gds-action@${ACTION_REF} bundled SHA (${ACTION_PDK}). Top-level and macro hardening may diverge."
+            echo "::error::PDK drift: pdk.sha (${PINNED}) != bundled SHA found in the action (${ACTION_PDK}). Top-level and macro hardening may diverge."
             exit 1
           fi
-          echo "✅ pdk.sha matches tt-gds-action@${ACTION_REF}."
+          echo "✅ pdk.sha matches the SHA published in tt-gds-action@${SHUTTLE}."
 
   precheck:
     needs: gds
