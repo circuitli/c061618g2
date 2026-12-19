@@ -114,7 +114,7 @@ jobs:
           fi
 
       - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@${{ needs.gds.outputs.shuttle }}
+        uses: TinyTapeout/tt-gds-action@ttihp26b
         with:
           pdk: ${{ steps.pdk.outputs.PDK_NAME }}
 
@@ -156,7 +156,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Run Tiny Tapeout Precheck
-        uses: TinyTapeout/tt-gds-action/precheck@${{ needs.gds.outputs.shuttle }}
+        uses: TinyTapeout/tt-gds-action/precheck@ttihp26b
           
   gl_test:
     needs: gds
@@ -211,7 +211,7 @@ jobs:
           ls -R macros/
 
       - name: GL test
-        uses: TinyTapeout/tt-gds-action/gl_test@${{ needs.gds.outputs.shuttle }}
+        uses: TinyTapeout/tt-gds-action/gl_test@ttihp26b
 
   viewer:
     needs: [gds]
@@ -220,6 +220,6 @@ jobs:
       pages: write # to deploy to Pages
       id-token: write # to verify the deployment originates from an appropriate source
     steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@${{ needs.gds.outputs.shuttle }}
+      - uses: TinyTapeout/tt-gds-action/viewer@ttihp26b
 
   

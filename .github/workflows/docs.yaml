@@ -52,4 +52,4 @@ jobs:
       SHUTTLE: ${{ needs.pins.outputs.shuttle }}
     steps:
       - name: Build docs
-        uses: TinyTapeout/tt-gds-action/docs@${{ needs.pins.outputs.shuttle }}
+        uses: TinyTapeout/tt-gds-action/docs@ttihp26b
