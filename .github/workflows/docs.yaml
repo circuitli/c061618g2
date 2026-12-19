@@ -46,4 +46,4 @@ jobs:
           echo "SHUTTLE=$SHUTTLE" >> "$GITHUB_OUTPUT"
 
       - name: Build docs
-        uses: TinyTapeout/tt-gds-action/docs@${{ needs.docs.outputs..shuttle }}
+        uses: TinyTapeout/tt-gds-action/docs@${{ needs.docs.outputs.shuttle }}
