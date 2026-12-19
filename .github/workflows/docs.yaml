@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pins:
+  docs:
     runs-on: ubuntu-24.04
     outputs:
       shuttle: ${{ steps.pins.outputs.SHUTTLE }}
@@ -45,11 +45,5 @@ jobs:
           echo "PDK_SHA=$PDK_SHA" >> "$GITHUB_OUTPUT"
           echo "SHUTTLE=$SHUTTLE" >> "$GITHUB_OUTPUT"
 
-  docs:
-    needs: pins
-    runs-on: ubuntu-24.04
-    env:
-      SHUTTLE: ${{ needs.pins.outputs.shuttle }}
-    steps:
       - name: Build docs
         uses: TinyTapeout/tt-gds-action/docs@ttihp26b
