@@ -50,4 +50,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Build docs
-        uses: TinyTapeout/tt-gds-action/docs@${{ needs.docs.outputs.shuttle }}
+        uses: TinyTapeout/tt-gds-action/docs@${{ needs.pins.outputs.shuttle }}
