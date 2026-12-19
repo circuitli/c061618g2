@@ -134,60 +134,78 @@ jobs:
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
           echo "Auditing tt-gds-action@${REF}"
 
-      - name: Compare pdk.sha against tt-gds-action bundled PDK
+      - name: Extract bundled LibreLane version from action.yml
+        id: librelane
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PDK_NAME: ${{ needs.gds.outputs.pdk_name }}
           ACTION_REF: ${{ steps.actionref.outputs.ref }}
         run: |
           set -euo pipefail
+          gh api "repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=${ACTION_REF}" \
+            --jq '.content' | base64 -d > action.yml
+          # Dump the version-resolution logic for the audit trail
+          sed -n '/LIBRELANE_VERSION/,/EOF/p' action.yml | sed 's/^/    /'
+          # Reproduce the action's own resolution for ihp-sg13g2:
+          # explicit override wins; else PDK-specific default; else global default.
+          GLOBAL=$(grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' action.yml \
+            | head -n 1 | cut -d'"' -f2 || true)
+          PDK_SPECIFIC=$(sed -n "/ihp-sg13g2/,/fi/p" action.yml \
+            | grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' \
+            | head -n 1 | cut -d'"' -f2 || true)
+          BUNDLED="${PDK_SPECIFIC:-$GLOBAL}"
+          [[ -n "$BUNDLED" ]] || {
+            echo "::error::Could not resolve LIBRELANE_VERSION for ihp-sg13g2 from action.yml — read the dump above and pin it manually."
+            exit 1
+          }
+          echo "version=$BUNDLED" >> "$GITHUB_OUTPUT"
+          echo "✅ tt-gds-action@${ACTION_REF} bundles LibreLane ${BUNDLED} for ihp-sg13g2"
+
+      - name: Resolve PDK SHA from tt template submodule
+        id: pdksha
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION_REF: ${{ steps.actionref.outputs.ref }}
+        run: |
+          set -euo pipefail
+          # Derive the template repo from the action ref: ttihp27a -> tinytapeout-ihp-27a
+          TEMPLATE=$(echo "$ACTION_REF" | sed -E 's/^tt(ihp[0-9]+[a-z]?)$/tinytapeout-\1/')
+          echo "Template repo: ${TEMPLATE}"
+          SHA=$(gh api "repos/TinyTapeout/${TEMPLATE}/git/trees/HEAD" \
+            --jq '.tree[] | select(.path=="IHP-Open-PDK") | .sha' || true)
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::No 40-char IHP-Open-PDK submodule SHA found in TinyTapeout/${TEMPLATE} — resolve it manually."
+            exit 1
+          }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "✅ Template pins IHP-Open-PDK @ ${SHA}"
+
+      - name: Compare pdk.sha against the template submodule pin
+        env:
+          BUNDLED_SHA: ${{ steps.pdksha.outputs.sha }}
+        run: |
+          set -euo pipefail
           PINNED=$(tr -d '[:space:]' < pdk.sha)
-
-          ACTION_PDK=""
-          PATHS=$(gh api "repos/TinyTapeout/tt-gds-action/git/trees/${ACTION_REF}?recursive=1" \
-            --jq '.tree[] | select(.type=="blob") | .path' || true)
-          for f in $PATHS; do
-            case "$f" in
-              *.yml|*.yaml|*.txt|*.json|*.md) ;;
-              *) continue ;;
-            esac
-            CONTENT=$(gh api "repos/TinyTapeout/tt-gds-action/contents/${f}?ref=${ACTION_REF}" \
-              --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true)
-
-            HIT=$(printf '%s' "$CONTENT" \
-              | grep -E "${PDK_NAME}.*[0-9a-f]{40}|[0-9a-f]{40}.*${PDK_NAME}" \
-              | grep -oE '[0-9a-f]{40}' | sort -u || true)
-
-            if [ -z "$HIT" ]; then
-              WIDE=$(printf '%s' "$CONTENT" \
-                | grep -B2 -A2 -- "$PDK_NAME" \
-                | grep -oE '[0-9a-f]{40}' | sort -u || true)
-              N=$(printf '%s\n' "$WIDE" | grep -c . || true)
-              if [ "$N" -eq 1 ]; then
-                HIT="$WIDE"
-              elif [ "$N" -gt 1 ]; then
-                echo "--- $f ---"; printf '%s\n' "$WIDE"
-                echo "::warning::$f lists $N candidate SHAs near '$PDK_NAME' and none on the same line — ambiguous, skipping file."
-                continue
-              fi
-            fi
-
-            if [ -n "$HIT" ]; then
-              echo "--- $f ---"; printf '%s\n' "$HIT"
-              ACTION_PDK=$(printf '%s' "$HIT" | sed -n 1p)
-              break
-            fi
-          done
-
-          if [ -z "$ACTION_PDK" ]; then
-            echo "::warning::No PDK SHA found in tt-gds-action@${ACTION_REF} — verify top-level PDK manually per PDK Bump Checklist #1."
-            exit 0
-          fi
-          if [ "$PINNED" != "$ACTION_PDK" ]; then
-            echo "::error::PDK drift: pdk.sha (${PINNED}) != bundled SHA in the action (${ACTION_PDK})."
+          if [ "$PINNED" != "$BUNDLED_SHA" ]; then
+            echo "::error::PDK drift: pdk.sha (${PINNED}) != IHP-Open-PDK submodule pin in the tt template (${BUNDLED_SHA})."
             exit 1
           fi
-          echo "✅ pdk.sha matches the SHA published in tt-gds-action@${ACTION_REF}."
+          echo "✅ pdk.sha matches the template's IHP-Open-PDK submodule pin."
+
+      - name: Compare macros.yaml LIBRELANE_VERSION against the action bundle
+        env:
+          BUNDLED_LL: ${{ steps.librelane.outputs.version }}
+        run: |
+          set -euo pipefail
+          MACRO_LL=$(grep -oE 'LIBRELANE_VERSION: *"[0-9A-Za-z._-]+"' .github/workflows/macros.yaml \
+            | head -n 1 | cut -d'"' -f2 || true)
+          [[ -n "$MACRO_LL" ]] || {
+            echo "::error::No LIBRELANE_VERSION found in macros.yaml"; exit 1;
+          }
+          if [ "$MACRO_LL" != "$BUNDLED_LL" ]; then
+            echo "::error::LibreLane drift: macros.yaml pins ${MACRO_LL}, tt-gds-action bundles ${BUNDLED_LL}. Align macros.yaml."
+            exit 1
+          fi
+          echo "✅ macros.yaml LibreLane ${MACRO_LL} matches the action bundle."
 
   precheck:
     needs: gds
