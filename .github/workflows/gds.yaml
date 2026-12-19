@@ -119,53 +119,75 @@ jobs:
           pdk: ${{ steps.pins.outputs.PDK_NAME }}
 
   pdk-drift-check:
-    needs: gds          # <-- required, for the outputs below
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
 
+      - name: Resolve tt-gds-action ref from gds.yaml
+        id: actionref
+        run: |
+          set -euo pipefail
+          REF=$(grep -hoE 'TinyTapeout/tt-gds-action@[A-Za-z0-9._-]+' .github/workflows/gds.yaml \
+            | head -n 1 | cut -d@ -f2 || true)
+          [[ -n "$REF" ]] || { echo "::error::No TinyTapeout/tt-gds-action@<ref> found in gds.yaml"; exit 1; }
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "Auditing tt-gds-action@${REF}"
+
       - name: Compare pdk.sha against tt-gds-action bundled PDK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SHUTTLE: ${{ needs.gds.outputs.shuttle }}
+          PDK_NAME: ${{ needs.gds.outputs.pdk_name }}
+          ACTION_REF: ${{ steps.actionref.outputs.ref }}
         run: |
           set -euo pipefail
           PINNED=$(tr -d '[:space:]' < pdk.sha)
-          [[ -n "$SHUTTLE" ]] || { echo "::error::shuttle pin missing from gds job outputs"; exit 1; }
 
-          # Search the action tree at this ref for ANY file carrying the PDK SHA.
-          # No assumed filename — discovery, not spec.
-          echo "=== Searching tt-gds-action@${SHUTTLE} tree for the bundled PDK SHA ==="
           ACTION_PDK=""
-          PATHS=$(gh api "repos/TinyTapeout/tt-gds-action/git/trees/${SHUTTLE}?recursive=1" \
+          PATHS=$(gh api "repos/TinyTapeout/tt-gds-action/git/trees/${ACTION_REF}?recursive=1" \
             --jq '.tree[] | select(.type=="blob") | .path' || true)
           for f in $PATHS; do
             case "$f" in
               *.yml|*.yaml|*.txt|*.json|*.md) ;;
               *) continue ;;
             esac
-            CONTENT=$(gh api "repos/TinyTapeout/tt-gds-action/contents/${f}?ref=${SHUTTLE}" \
+            CONTENT=$(gh api "repos/TinyTapeout/tt-gds-action/contents/${f}?ref=${ACTION_REF}" \
               --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true)
-            HIT=$(printf '%s' "$CONTENT" | grep -oE '[0-9a-f]{40}' | sort -u || true)
+
+            HIT=$(printf '%s' "$CONTENT" \
+              | grep -E "${PDK_NAME}.*[0-9a-f]{40}|[0-9a-f]{40}.*${PDK_NAME}" \
+              | grep -oE '[0-9a-f]{40}' | sort -u || true)
+
+            if [ -z "$HIT" ]; then
+              WIDE=$(printf '%s' "$CONTENT" \
+                | grep -B2 -A2 -- "$PDK_NAME" \
+                | grep -oE '[0-9a-f]{40}' | sort -u || true)
+              N=$(printf '%s\n' "$WIDE" | grep -c . || true)
+              if [ "$N" -eq 1 ]; then
+                HIT="$WIDE"
+              elif [ "$N" -gt 1 ]; then
+                echo "--- $f ---"; printf '%s\n' "$WIDE"
+                echo "::warning::$f lists $N candidate SHAs near '$PDK_NAME' and none on the same line — ambiguous, skipping file."
+                continue
+              fi
+            fi
+
             if [ -n "$HIT" ]; then
-              echo "--- $f ---"
-              printf '%s\n' "$HIT"
-              # Keep only SHAs that grep-context ties to the PDK
-              CONTEXT=$(printf '%s' "$CONTENT" | grep -B2 -A2 "ihp-sg13g2" | grep -oE '[0-9a-f]{40}' | sed -n 1p || true)
-              [ -n "$CONTEXT" ] && ACTION_PDK="$CONTEXT"
+              echo "--- $f ---"; printf '%s\n' "$HIT"
+              ACTION_PDK=$(printf '%s' "$HIT" | sed -n 1p)
+              break
             fi
           done
 
           if [ -z "$ACTION_PDK" ]; then
-            echo "::warning::No PDK SHA found anywhere in tt-gds-action@${SHUTTLE} — auto drift-check unavailable. Verify top-level PDK manually per PDK Bump Checklist #1."
+            echo "::warning::No PDK SHA found in tt-gds-action@${ACTION_REF} — verify top-level PDK manually per PDK Bump Checklist #1."
             exit 0
           fi
           if [ "$PINNED" != "$ACTION_PDK" ]; then
-            echo "::error::PDK drift: pdk.sha (${PINNED}) != bundled SHA found in the action (${ACTION_PDK}). Top-level and macro hardening may diverge."
+            echo "::error::PDK drift: pdk.sha (${PINNED}) != bundled SHA in the action (${ACTION_PDK})."
             exit 1
           fi
-          echo "✅ pdk.sha matches the SHA published in tt-gds-action@${SHUTTLE}."
+          echo "✅ pdk.sha matches the SHA published in tt-gds-action@${ACTION_REF}."
 
   precheck:
     needs: gds
