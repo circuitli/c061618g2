@@ -122,6 +122,24 @@ jobs:
         run: |
           set -eo pipefail
           python3 -m pip install ciel==3.0.0
+
+          # 1. What families/variants does this ciel actually know?
+          ciel ls-pdks
+          # Expect (per the CMOS5L support merge):
+          #   ihp-sg13
+          #     ihp-sg13g2 (default)
+          #     ihp-sg13cmos5l
+          # If 'ihp-sg13cmos5l' does NOT appear under any family, ciel 3.0.0
+          # can't serve it at all → go straight to the clone fallback.
+
+          # 2. What prebuilt SHAs exist for the IHP family?
+          ciel ls-remote --pdk-family=ihp-sg13
+          # Look for a hash matching 04d45a1494e8f6d3337971e7105ee6b456ad9d38
+          # (or any ihp-sg13cmos5l-prefixed release). Per your failure, expect it absent.
+
+          # 3. If the variant identifier is separate, also try:
+          ciel ls-remote --pdk-family=ihp-sg13cmos5l
+
           python3 -m ciel enable --pdk-family "$PDK_NAME" "$PDK_SHA"
           mkdir -p /home/runner/pdk
           CIEL_DIR=$(find /home/runner/ -type d -name "$PDK_NAME" -path "*/versions/*" | head -n 1)
