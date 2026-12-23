@@ -108,43 +108,35 @@ jobs:
         shell: bash
         run: pip install -r test/requirements.txt
 
-      - name: Cache ciel PDK versions
+      - name: Cache PDK clone
         uses: actions/cache@v4
         with:
-          path: /home/runner/.ciel
-          key: ciel-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
+          path: /home/runner/pdk-clone
+          key: pdk-clone-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
   
-      - name: Install and Run PDK Downloader (ciel, pinned)
+      - name: Fetch and Link IHP PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-          python3 -m pip install ciel==3.0.0
-
-          # 1. What families/variants does this ciel actually know?
-          ciel ls-pdks
-          # Expect (per the CMOS5L support merge):
-          #   ihp-sg13
-          #     ihp-sg13g2 (default)
-          #     ihp-sg13cmos5l
-          # If 'ihp-sg13cmos5l' does NOT appear under any family, ciel 3.0.0
-          # can't serve it at all → go straight to the clone fallback.
-
-          # 2. What prebuilt SHAs exist for the IHP family?
-          ciel ls-remote --pdk-family=ihp-sg13
-          # Look for a hash matching 04d45a1494e8f6d3337971e7105ee6b456ad9d38
-          # (or any ihp-sg13cmos5l-prefixed release). Per your failure, expect it absent.
-
-          # 3. If the variant identifier is separate, also try:
-          ciel ls-remote --pdk-family=ihp-sg13cmos5l
-
-          python3 -m ciel enable --pdk-family "$PDK_NAME" "$PDK_SHA"
-          mkdir -p /home/runner/pdk
-          CIEL_DIR=$(find /home/runner/ -type d -name "$PDK_NAME" -path "*/versions/*" | head -n 1)
-          ln -s "$CIEL_DIR" "/home/runner/pdk/$PDK_NAME"
-          echo "PDK_ROOT=/home/runner/pdk" >> $GITHUB_ENV
+          export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
+          export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
+          rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
+          mkdir -p "$TARGET_PDK_DIR"
+          case "$PDK_NAME" in
+            ihp-sg13g2|ihp-sg13cmos5l) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
+            gf180mcuD)                 PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
+          esac
+          git clone --depth 1 "$PDK_REPO" "$TEMP_CLONE_DIR"          
+          cd "$TEMP_CLONE_DIR"
+          git fetch --depth 1 origin "$PDK_SHA"
+          git checkout "$PDK_SHA"
+          git submodule update --init --recursive
+          mv "$TEMP_CLONE_DIR/$PDK_NAME" "$TARGET_PDK_DIR/"
+          rm -rf "$TEMP_CLONE_DIR"
+          echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
           echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       - name: Run tests
