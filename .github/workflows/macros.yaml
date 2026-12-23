@@ -68,25 +68,35 @@ jobs:
             echo "exists=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Cache ciel PDK versions
+      - name: Cache PDK clone
         uses: actions/cache@v4
         with:
-          path: /home/runner/.ciel
-          key: ciel-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
-
-      - name: Install and Run PDK Downloader (ciel, pinned)
+          path: /home/runner/pdk-clone
+          key: pdk-clone-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
+  
+      - name: Fetch and Link IHP PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-          python3 -m pip install ciel==3.0.0
-          python3 -m ciel enable --pdk-family "$PDK_NAME" "$PDK_SHA"
-          mkdir -p /home/runner/pdk
-          CIEL_DIR=$(find /home/runner/ -type d -name "$PDK_NAME" -path "*/versions/*" | head -n 1)
-          ln -s "$CIEL_DIR" "/home/runner/pdk/$PDK_NAME"
-          echo "PDK_ROOT=/home/runner/pdk" >> $GITHUB_ENV
+          export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
+          export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
+          rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
+          mkdir -p "$TARGET_PDK_DIR"
+          case "$PDK_NAME" in
+            ihp-sg13g2|ihp-sg13cmos5l) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
+            gf180mcuD)                 PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
+          esac
+          git clone --depth 1 "$PDK_REPO" "$TEMP_CLONE_DIR"          
+          cd "$TEMP_CLONE_DIR"
+          git fetch --depth 1 origin "$PDK_SHA"
+          git checkout "$PDK_SHA"
+          git submodule update --init --recursive
+          mv "$TEMP_CLONE_DIR/$PDK_NAME" "$TARGET_PDK_DIR/"
+          rm -rf "$TEMP_CLONE_DIR"
+          echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
           echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       # Hardens the macros sub-config natively
