@@ -81,7 +81,7 @@ jobs:
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-          python3 -m pip install ciel==2.6.1
+          python3 -m pip install ciel==3.0.0
           python3 -m ciel enable --pdk-family "$PDK_NAME" "$PDK_SHA"
           mkdir -p /home/runner/pdk
           CIEL_DIR=$(find /home/runner/ -type d -name "$PDK_NAME" -path "*/versions/*" | head -n 1)
