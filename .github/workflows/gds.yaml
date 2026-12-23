@@ -56,12 +56,13 @@ jobs:
           PDK_NAME=$(tr -d '[:space:]' < pdk.name)
           SHUTTLE=$(tr -d '[:space:]' < shuttle.name)
           [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha invalid"; exit 1; }
-          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|gf180mcuD)$ ]] || { echo "::error::pdk.name is not a supported PDK"; exit 1; }
+          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|ihp-sg13cmos5l|gf180mcuD)$ ]] || { echo "::error::pdk.name is not a supported PDK"; exit 1; }
           [[ "$SHUTTLE" =~ ^tt[a-z0-9]+$ ]] || { echo "::error::shuttle.name invalid"; exit 1; }
           # Shuttle/PDK consistency: pairs that must not be crossed
           case "$PDK_NAME/$SHUTTLE" in
-            ihp-sg13g2/ttihp*)  ;;
-            gf180mcuD/ttgf*)    ;;
+            ihp-sg13g2/ttihp*)     ;;
+            ihp-sg13cmos5l/ttihp*) ;;
+            gf180mcuD/ttgf*)       ;;
             *) echo "::error::PDK '$PDK_NAME' does not match shuttle '$SHUTTLE'"; exit 1 ;;
           esac
           echo "PDK_NAME=$PDK_NAME" >> "$GITHUB_OUTPUT"
@@ -151,7 +152,7 @@ jobs:
           # explicit override wins; else PDK-specific default; else global default.
           GLOBAL=$(grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' action.yml \
             | head -n 1 | cut -d'"' -f2 || true)
-          PDK_SPECIFIC=$(sed -n "/ihp-sg13g2/,/fi/p" action.yml \
+          PDK_SPECIFIC=$(sed -n "/${PDK_NAME}/,/fi/p" action.yml \
             | grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' \
             | head -n 1 | cut -d'"' -f2 || true)
           BUNDLED="${PDK_SPECIFIC:-$GLOBAL}"
