@@ -146,13 +146,24 @@ jobs:
           set -euo pipefail
           gh api "repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=${ACTION_REF}" \
             --jq '.content' | base64 -d > action.yml
-          # Dump for the audit trail
+          # Dump the librelane-version input block for the audit trail
           sed -n '/librelane-version/,/required/p' action.yml | sed 's/^/    /'
-          BUNDLED=$(awk '/librelane-version:/{f=1} f && /^ *default:/{gsub(/.*default: *.[^'\'']*.?/, ""); print; exit}' action.yml)
-          # Simpler and more robust:
-          BUNDLED=$(sed -n "s/^ *default: *'\([^']*\)'.*/\1/p" action.yml | head -n 1)
+
+          # Extract the default of the librelane-version input ONLY
+          BUNDLED=$(awk '
+            /^  librelane-version:/ {inblk=1; next}
+            /^[^ ]/ {inblk=0}                      # left the input block
+            inblk && /^ *default:/ {
+              gsub(/^ *default: *[\x27"]/, ""); gsub(/[\x27"].*$/, ""); print; exit
+            }
+          ' action.yml)
+
           [[ -n "$BUNDLED" ]] || {
             echo "::error::Could not resolve the librelane-version input default from action.yml — read the dump above and pin it manually."
+            exit 1
+          }
+          [[ "$BUNDLED" =~ ^[0-9]+\.[0-9]+\.[0-9A-Za-z._-]*$ ]] || {
+            echo "::error::Extracted LibreLane version '${BUNDLED}' is not a version string — extraction is anchored to the wrong input block."
             exit 1
           }
           echo "version=$BUNDLED" >> "$GITHUB_OUTPUT"
