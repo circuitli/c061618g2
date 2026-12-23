@@ -56,7 +56,7 @@ jobs:
           PDK_SHA=$(tr -d '[:space:]' < pdk.sha)
           PDK_NAME=$(tr -d '[:space:]' < pdk.name)
           [[ "$PDK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pdk.sha is not a valid SHA"; exit 1; }
-          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|gf180mcuD)$ ]] || { echo "::error::pdk.name is not a supported PDK"; exit 1; }
+          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|ihp-sg13cmos5l|gf180mcuD)$ ]] || { echo "::error::pdk.name is not a supported PDK"; exit 1; }
           echo "PDK_SHA=$PDK_SHA" >> $GITHUB_OUTPUT
           echo "PDK_NAME=$PDK_NAME" >> $GITHUB_OUTPUT
 
@@ -94,17 +94,17 @@ jobs:
       # This runs safely inside the local runner directory context without breaking
       # global paths, making the library 100% parseable by Yosys.
       # =========================================================================
-      - name: Extract and Clean IHP SG13G2 Standard Cell Library
+      - name: Extract and Clean Standard Cell Library
         working-directory: formal
+        env:
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
-          # 1. Copy the un-scrubbed host PDK asset to the current repository directory root
-          cp "/home/runner/pdk/${{ steps.pdk.outputs.PDK_NAME }}/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v" ./sg13g2_stdcell_clean.v
-
-          # 2. Strip structural specify timing blocks that contain the ifnone errors
-          sed -i '/specify/,/endspecify/d' ./sg13g2_stdcell_clean.v
-          
-          # 3. Strip sequential user-defined primitive tables that break token parsing
-          sed -i '/primitive/,/endprimitive/d' ./sg13g2_stdcell_clean.v
+          set -euo pipefail
+          CELL_PREFIX="${PDK_NAME#ihp-}"     # ihp-sg13cmos5l -> sg13cmos5l
+          cp "$PDK_ROOT/${PDK_NAME}/libs.ref/${CELL_PREFIX}_stdcell/verilog/${CELL_PREFIX}_stdcell.v" \
+             ./stdcell_clean.v
+          sed -i '/specify/,/endspecify/d' ./stdcell_clean.v
+          sed -i '/primitive/,/endprimitive/d' ./stdcell_clean.v
 
 
       #- name: Run SymbiYosys Primitives Checks

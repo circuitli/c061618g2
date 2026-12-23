@@ -164,8 +164,8 @@ jobs:
           rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
           mkdir -p "$TARGET_PDK_DIR"
           case "$PDK_NAME" in
-            ihp-sg13g2) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
-            gf180mcuD)  PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
+            ihp-sg13g2|ihp-sg13cmos5l) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
+            gf180mcuD)                 PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
           esac
           git clone --depth 1 "$PDK_REPO" "$TEMP_CLONE_DIR"          
           cd "$TEMP_CLONE_DIR"
@@ -269,15 +269,17 @@ jobs:
           echo "Installed settings:"
           cat ~/.config/workcraft/workcraft-settings.xml
 
-      - name: Extract and Clean IHP SG13G2 Standard Cell Library
+      - name: Extract and Clean Standard Cell Library
         working-directory: ${{ github.workspace }}
         env:
           MACROS_DIR: ${{ github.workspace }}/macros
           PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -euo pipefail
-          SRC="$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v"
-          DST="./sg13g2_stdcell_clean.v"
+          CELL_PREFIX="${PDK_NAME#ihp-}"     # sg13cmos5l
+          SRC="$PDK_ROOT/${PDK_NAME}/libs.ref/${CELL_PREFIX}_stdcell/verilog/${CELL_PREFIX}_stdcell.v"
+          DST="./stdcell_clean.v"
           cp "$SRC" "$DST"
 
           # 0. Sanity-check the SOURCE before any mutation: a truncated or
@@ -287,13 +289,15 @@ jobs:
           echo "src bytes: $(wc -c < "$SRC")"
           echo "stage0 raw: $(grep -c 'module' "$DST" || true) modules, $(wc -l < "$DST") lines"
 
-          # 0b. Locate ihp_* definitions ANYWHERE in libs.ref, as module OR primitive (UDP)
-          DFF_FILES=$(grep -rlE '^[[:space:]]*(module|macromodule|primitive)[[:space:]]+ihp_' \
-            "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true)
+          # 0b. Locate ihp_* definitions ANYWHERE in libs.ref, as module OR primitive (UDP
+          grep -rhoE '^primitive[[:space:]]+[A-Za-z0-9_]+' "$PDK_ROOT/${PDK_NAME}/libs.ref" 2>/dev/null | sort -u || true
+
+          DFF_FILES=$(grep -rlE "^[[:space:]]*(module|macromodule|primitive)[[:space:]]+(ihp_|${CELL_PREFIX}_)_" \
+            "$PDK_ROOT/${PDK_NAME}/libs.ref" 2>/dev/null || true)
           if [ -n "$DFF_FILES" ]; then
             echo "=== ihp_* definitions found in: ==="
             echo "$DFF_FILES"
-            cat $DFF_FILES > ./sg13g2_dff_raw.v
+            cat $DFF_FILES > ./cell_wrappers_raw.v
           else
             echo "::warning::No ihp_* definitions in libs.ref at PDK SHA $PDK_SHA — searching entire PDK:"
             grep -rn 'ihp_dff_r' --include='*.v' "$PDK_ROOT" | head -n 20 || true
@@ -357,17 +361,15 @@ jobs:
           # 4'. UDP handling: sg13g2_udp.v holds ihp_* sequential/combinational
           #     UDPs, which Yosys cannot read. Generate behavioral module
           #     wrappers for ALL of them, port order asserted per header.
-          DFF_WRAPPERS="./sg13g2_dff_wrappers.v"
-          rm -f "$DFF_WRAPPERS" ./sg13g2_dff_raw.v
+          DFF_WRAPPERS="./cell_wrappers.v"
+          rm -f "$DFF_WRAPPERS" ./cell_wrappers_raw.v
 
           DFF_FILES=$(grep -rlE '^[[:space:]]*(module|macromodule|primitive)[[:space:]]+ihp_' \
-            "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true)
+            "$PDK_ROOT/${PDK_NAME}/libs.ref" 2>/dev/null || true)
           if [ -n "$DFF_FILES" ]; then
             echo "=== ihp_* definitions found in: ==="
             echo "$DFF_FILES"
-            cat $DFF_FILES > ./sg13g2_dff_raw.v
-          else
-            echo "::warning::No ihp_* definitions in libs.ref at PDK SHA $PDK_SHA."
+            cat $DFF_FILES > ./cell_wrappers_raw.v
           fi
 
           if [ -f ./sg13g2_dff_raw.v ]; then
@@ -592,9 +594,9 @@ jobs:
           # 4''. Missing-model resolution: append definitions for ihp_*/sg13g2_*
           #      cells referenced in DST but not defined there (e.g. ihp_latch
           #      for sg13g2_dlhq_1). Deduped by file — each file appended once.
-          MISSING_FILES=$(for m in $(grep -hoE '(ihp|sg13g2)_[a-z0-9_]+' "$DST" | sort -u || true); do
+          MISSING_FILES=$(for m in $(grep -hoE "(ihp|${CELL_PREFIX})_[a-z0-9_]+" "$DST" | sort -u || true); do
             grep -qE "^[[:space:]]*module[[:space:]]+${m}\b" "$DST" || \
-              grep -rlE "^[[:space:]]*module[[:space:]]+${m}\b" "$PDK_ROOT/ihp-sg13g2/libs.ref" 2>/dev/null || true
+              grep -rlE "^[[:space:]]*module[[:space:]]+${m}\b" "$PDK_ROOT/${PDK_NAME}/libs.ref" 2>/dev/null || true
           done | sort -u)
           for f in $MISSING_FILES; do
             sed '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "$f" >> "$DST"
@@ -618,7 +620,7 @@ jobs:
           #     file first, then the stdcell lib, so ihp_dff_* references resolve.
           echo "=== Yosys lib self-parse pre-flight (with ihp_* definitions) ==="
           YS_SCRIPT=""
-          [ -f ./sg13g2_dff_wrappers.v ] && YS_SCRIPT="read_verilog -formal ./sg13g2_dff_wrappers.v; "
+          [ -f ./cell_wrappers.v ] && YS_SCRIPT="read_verilog -formal ./cell_wrappers.v; "
           YS_SCRIPT+="read_verilog -formal $DST; hierarchy -check"
           if ! yosys -p "$YS_SCRIPT" > yosys_lib_selfcheck.log 2>&1; then
             echo "::error::Cleaned stdcell lib does not parse cleanly (see log):"
@@ -660,7 +662,7 @@ jobs:
             MISSING=0
             for c in $CELLS; do
                 if ! grep -qE "^module[[:space:]]+${c}\b" "$DST" \
-                && { [ ! -f ./sg13g2_dff_wrappers.v ] || ! grep -qE "^module[[:space:]]+${c}\b" ./sg13g2_dff_wrappers.v; }; then
+                  && { [ ! -f ./cell_wrappers.v ] || ! grep -qE "^module[[:space:]]+${c}\b" ./cell_wrappers.v; }; then
                 echo "::error::Cell '$c' instantiated but not a module in the cleaned libs. Instantiated in:"
                 grep -rlE "\b${c}\b[[:space:]]*[(:]" "${SEARCH_FILES[@]}" 2>/dev/null || true
                 MISSING=1
@@ -691,6 +693,9 @@ jobs:
           MACROS_DIR="${{ github.workspace }}/macros"
           TEST_DIR="${{ github.workspace }}/test"
 
+          grep -rn 'ihp-sg13g2\|sg13g2' formal/
+          grep -rn 'sg13g2\|ihp-sg13g2' .github/workflows/ formal/ test/ Makefile
+
           MACRO_FILES=""
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
               MACRO_FILES="$MACROS_DIR/nl/*.v"
@@ -709,9 +714,9 @@ jobs:
 
           # Top-level netlist + cleaned stdcell lib ONLY — no sg13g2_dff_wrappers.v here.
           READ_SCRIPT=""
-          [ -f "$GITHUB_WORKSPACE/sg13g2_dff_wrappers.v" ] && \
-            READ_SCRIPT="read_verilog -lib $GITHUB_WORKSPACE/sg13g2_dff_wrappers.v; "
-          READ_SCRIPT+="read_verilog -lib $GITHUB_WORKSPACE/sg13g2_stdcell_clean.v; "
+          [ -f "$GITHUB_WORKSPACE/cell_wrappers.v" ] && \
+            READ_SCRIPT="read_verilog -lib $GITHUB_WORKSPACE/cell_wrappers.v; "
+          READ_SCRIPT+="read_verilog -lib $GITHUB_WORKSPACE/stdcell_clean.v; "
           READ_SCRIPT+="read_verilog -sv $NETLIST_FILE; "
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
             for m in "$MACROS_DIR"/nl/*.v; do
@@ -793,8 +798,8 @@ jobs:
       - name: Debug offending line
         if: failure()
         run: |
-          sed -n '1025,1040p' "$GITHUB_WORKSPACE/sg13g2_stdcell_clean.v"
-          grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$GITHUB_WORKSPACE/sg13g2_stdcell_clean.v" \
+          sed -n '1025,1040p' "$GITHUB_WORKSPACE/stdcell_clean.v"
+          grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$GITHUB_WORKSPACE/stdcell_clean.v" \
             | grep -v ' yinst_' | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' || true
 
       - name: Set Summary Header

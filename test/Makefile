@@ -7,8 +7,13 @@ TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = project.sv
 
-RAW_PDK_CELLS = $(PDK_ROOT)/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v
-CLEAN_LOCAL_CELLS = $(CURDIR)/sg13g2_stdcell_functional.v
+# PDK family: ihp-sg13cmos5l -> cell prefix sg13cmos5l
+PDK ?= ihp-sg13cmos5l
+PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
+PDK_LIBS_REF = $(PDK_ROOT)/$(PDK)/libs.ref
+
+RAW_PDK_CELLS = $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_stdcell.v
+CLEAN_LOCAL_CELLS = $(CURDIR)/stdcell_functional.v
 
 # Build the cleaned stdcell lib only if the PDK actually exists on this runner
 ifneq ($(wildcard $(RAW_PDK_CELLS)),)
@@ -17,9 +22,6 @@ endif
 
 # =========================================================================
 # COMMON SOURCE LIST — both simulators get the same RTL sources.
-# This is the fix: the old verilator branch defined no VERILOG_SOURCES,
-# so Verilator never saw project.sv and died on the DUT instantiation.
-# Build the cleaned stdcell lib only if the PDK exists on this runner
 # =========================================================================
 ifneq ($(GATES),yes)
     SIM_BUILD = sim_build/rtl
@@ -36,6 +38,8 @@ else
     COMPILE_ARGS += -DGL_TEST -DFUNCTIONAL -DSIM
     VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
     VERILOG_SOURCES += $(wildcard $(PWD)/../macros/nl/*.v)
+    # Newer PDK versions ship the UDP (user-defined primitive) models in a separate file
+    VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_udp.v)
     VERILOG_SOURCES += $(RAW_PDK_CELLS)
 endif
 
