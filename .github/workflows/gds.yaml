@@ -144,12 +144,13 @@ jobs:
           ACTION_REF: ${{ steps.actionref.outputs.ref }}
         run: |
           set -euo pipefail
+          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
+          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|ihp-sg13cmos5l|gf180mcuD)$ ]] || {
+            echo "::error::pdk.name is not a supported PDK"; exit 1;
+          }
           gh api "repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=${ACTION_REF}" \
             --jq '.content' | base64 -d > action.yml
-          # Dump the version-resolution logic for the audit trail
           sed -n '/LIBRELANE_VERSION/,/EOF/p' action.yml | sed 's/^/    /'
-          # Reproduce the action's own resolution for ihp-sg13g2:
-          # explicit override wins; else PDK-specific default; else global default.
           GLOBAL=$(grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' action.yml \
             | head -n 1 | cut -d'"' -f2 || true)
           PDK_SPECIFIC=$(sed -n "/${PDK_NAME}/,/fi/p" action.yml \
@@ -157,11 +158,11 @@ jobs:
             | head -n 1 | cut -d'"' -f2 || true)
           BUNDLED="${PDK_SPECIFIC:-$GLOBAL}"
           [[ -n "$BUNDLED" ]] || {
-            echo "::error::Could not resolve LIBRELANE_VERSION for ihp-sg13g2 from action.yml — read the dump above and pin it manually."
+            echo "::error::Could not resolve LIBRELANE_VERSION for ${PDK_NAME} from action.yml — read the dump above and pin it manually."
             exit 1
           }
           echo "version=$BUNDLED" >> "$GITHUB_OUTPUT"
-          echo "✅ tt-gds-action@${ACTION_REF} bundles LibreLane ${BUNDLED} for ihp-sg13g2"
+          echo "✅ tt-gds-action@${ACTION_REF} bundles LibreLane ${BUNDLED} for ${PDK_NAME}"
 
       - name: Resolve PDK SHA from tt template submodule
         id: pdksha
