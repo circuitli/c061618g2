@@ -37,8 +37,9 @@ jobs:
           [[ "$SHUTTLE" =~ ^tt[a-z0-9]+$ ]] || { echo "::error::shuttle.name invalid"; exit 1; }
           # Shuttle/PDK consistency: pairs that must not be crossed
           case "$PDK_NAME/$SHUTTLE" in
-            ihp-sg13g2/ttihp*)  ;;
-            gf180mcuD/ttgf*)    ;;
+            ihp-sg13g2/ttihp*)     ;;
+            ihp-sg13cmos5l/ttihp*) ;;
+            gf180mcuD/ttgf*)       ;;
             *) echo "::error::PDK '$PDK_NAME' does not match shuttle '$SHUTTLE'"; exit 1 ;;
           esac
           echo "PDK_NAME=$PDK_NAME" >> "$GITHUB_OUTPUT"
