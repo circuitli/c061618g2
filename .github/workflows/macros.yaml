@@ -25,7 +25,7 @@ concurrency:
 env:
   # Match the LibreLane bundled inside tt-gds-action@ttihp27a.
   # Confirm with: git show ttihp27a:action.yml | grep LIBRELANE_VERSION
-  LIBRELANE_VERSION: "3.0.18"
+  LIBRELANE_VERSION: "3.1.0rc1
 
 jobs:
   # STEP 1: Independent job to build your macro abstracts
