@@ -26,9 +26,9 @@
   "// -------------------------------------------------------------------------": "",
   "pdk::ihp-sg13g2": {
     "VERILOG_DEFINES": [ "IHP_SG13G2" ],
-    
+
     "RT_MAX_LAYER": "Metal4",
-    
+
     "LVS_FLATTEN_CELLS": [],
     "LVS_IGNORE_CELLS": [
       "sg13g2_fill_1",
@@ -43,6 +43,35 @@
       "sg13g2_fill_4",
       "sg13g2_decap_4",
       "sg13g2_decap_8"
+    ],
+
+    "_FP_TAPCELL_DIST": 60,
+
+    "RUN_ANTENNA_REPAIR": true,
+    "RUN_HEURISTIC_DIODE_INSERTION": true,
+
+    "FP_PRUNE_THRESHOLD": 0
+  },
+
+  "pdk::ihp-sg13cmos5l": {
+    "VERILOG_DEFINES": [ "IHP_SG13CMOS5L" ],
+
+    "RT_MAX_LAYER": "Metal4",
+
+    "LVS_FLATTEN_CELLS": [],
+    "LVS_IGNORE_CELLS": [
+      "sg13cmos5l_fill_1",
+      "sg13cmos5l_fill_2",
+      "sg13cmos5l_fill_4",
+      "sg13cmos5l_decap_4",
+      "sg13cmos5l_decap_8"
+    ],
+    "IGNORE_DISCONNECTED_MODULES": [
+      "sg13cmos5l_fill_1",
+      "sg13cmos5l_fill_2",
+      "sg13cmos5l_fill_4",
+      "sg13cmos5l_decap_4",
+      "sg13cmos5l_decap_8"
     ],
 
     "_FP_TAPCELL_DIST": 60,
