@@ -71,6 +71,56 @@
     "RUN_HEURISTIC_DIODE_INSERTION": true
   },
 
+  "pdk::ihp-sg13cmos5l": {
+    "VERILOG_DEFINES": [ "IHP_SG13G2" ],
+    "LVS_FLATTEN_CELLS": [],
+    "_LVS_FLATTEN_CELLS": [ "sg13g2_tielo", "sg13g2_tiehi", "sg13g2_antennanp", "sg13g2_fill_1", "sg13g2_fill_2", "sg13g2_fill_4", "sg13g2_decap_4", "sg13g2_decap_8" ],
+    "LVS_IGNORE_CELLS": [
+      "sg13g2_fill_1",
+      "sg13g2_fill_2",
+      "sg13g2_fill_4",
+      "sg13g2_decap_4",
+      "sg13g2_decap_8"
+    ],
+    "VDD_NETS": [ "VDPWR" ],
+    "GND_NETS": [ "VGND" ],
+
+    "FP_CORE_UTIL": 55,
+    "PL_TARGET_DENSITY_PCT": 65,
+    "____DIE_AREA": [ 0.0, 0.0, 110.40, 37.80 ],
+    "____CORE_AREA": [ 0.0, 0.0, 110.40, 37.80 ],
+    "_____DIE_AREA": [ 0.0, 0.0, 121.44, 37.80 ],
+    "_____CORE_AREA": [ 0.0, 0.0, 121.44, 37.80 ],
+    "DIE_AREA": [ 0.0, 0.0, 132.48, 37.80 ],
+    "CORE_AREA": [ 0.0, 0.0, 132.48, 37.80 ],
+
+    "RT_MAX_LAYER": "Metal3",
+    "PDN_HORIZONTAL_LAYER": "Metal3",
+    "PDN_VERTICAL_LAYER": "Metal2",
+    "PDN_RAIL_LAYER": "Metal1",
+    "_FP_PDN_UPPER_LAYERS": [ "Metal2", "Metal3", "Metal4" ],
+    "RT_CLOCK_MIN_LAYER": "Metal1",
+    "RT_CLOCK_MAX_LAYER": "Metal2",
+
+    "PDN_HWIDTH": 0.48,
+    "PDN_HSPACING": 0.48,
+    "PDN_HOFFSET": 3.78,
+    "PDN_HPITCH": 7.56,
+
+    "PDN_VWIDTH": 0.48,
+    "PDN_VSPACING": 0.48,
+    "PDN_VOFFSET": 10.78,
+    "PDN_VPITCH": 22.26,
+
+    "PDN_SKIPTRIM": false,
+
+    "RUN_TAP_ENDCAP_INSERTION": true,
+    "FP_TAPCELL_DIST": 60,
+
+    "RUN_ANTENNA_REPAIR": true,
+    "RUN_HEURISTIC_DIODE_INSERTION": true
+  },
+
   "pdk::sky130*": {
     "VERILOG_DEFINES": [ "SKY130" ],
     "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
