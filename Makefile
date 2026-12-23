@@ -18,6 +18,7 @@
 
 # Shorthand PDK parameter selection (Defaults to IHP SG13G2)
 #PDK           ?= ihp
+LIBRELANE_VERSION ?= 3.1.0
 
 # Force the build directory to anchor strictly to your current terminal path
 # Use simple relative paths so Docker and the shell align perfectly
@@ -36,7 +37,7 @@ OPENLANE_CONTAINER := docker run --rm \
   -e PDK_ROOT="$(PDK_ROOT)" \
   -e PDK="$(PDK_TARGET)" \
   -w /work \
-  ghcr.io/librelane/librelane:3.1.0 \
+  ghcr.io/librelane/librelane:$(LIBRELANE_VERSION) \
   python3 -m librelane
 
 .PHONY: all clean ensure
@@ -51,10 +52,11 @@ $(MACRO_NAMES):
 	@echo "================================================================="
 	
 	@case "$(PDK_TARGET)" in \
-		ihp-sg13g2) PDK_FINAL="ihp-sg13g2" ;; \
-		sky130A)    PDK_FINAL="sky130A" ;; \
-		gf180mcuD)  PDK_FINAL="gf180mcu" ;; \
-		*) echo "❌ Error: Invalid PDK select."; exit 1 ;; \
+		ihp-sg13g2)      PDK_FINAL="ihp-sg13g2" ;; \
+		ihp-sg13cmos5l)  PDK_FINAL="ihp-sg13cmos5l" ;; \
+		sky130A)         PDK_FINAL="sky130A" ;; \
+		gf180mcuD)       PDK_FINAL="gf180mcu" ;; \
+		*) echo "❌ Error: Invalid PDK select: $(PDK_TARGET)"; exit 1 ;; \
 	esac; \
 	\
 	container_status=0; \
