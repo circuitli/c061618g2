@@ -152,6 +152,12 @@ jobs:
           fi
           gh run download "$RUN_ID" --name tt_submission --dir gds_drop/
 
+      - name: Cache PDK clone
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/pdk-clone
+          key: pdk-clone-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
+  
       - name: Fetch and Link IHP PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
