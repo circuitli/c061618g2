@@ -36,7 +36,7 @@ OPENLANE_CONTAINER := docker run --rm \
   -e PDK_ROOT="$(PDK_ROOT)" \
   -e PDK="$(PDK_TARGET)" \
   -w /work \
-  ghcr.io/librelane/librelane:3.0.18 \
+  ghcr.io/librelane/librelane:3.1.0rc1 \
   python3 -m librelane
 
 .PHONY: all clean ensure
