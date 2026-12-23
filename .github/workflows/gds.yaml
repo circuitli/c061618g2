@@ -144,25 +144,19 @@ jobs:
           ACTION_REF: ${{ steps.actionref.outputs.ref }}
         run: |
           set -euo pipefail
-          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
-          [[ "$PDK_NAME" =~ ^(ihp-sg13g2|ihp-sg13cmos5l|gf180mcuD)$ ]] || {
-            echo "::error::pdk.name is not a supported PDK"; exit 1;
-          }
           gh api "repos/TinyTapeout/tt-gds-action/contents/action.yml?ref=${ACTION_REF}" \
             --jq '.content' | base64 -d > action.yml
-          sed -n '/LIBRELANE_VERSION/,/EOF/p' action.yml | sed 's/^/    /'
-          GLOBAL=$(grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' action.yml \
-            | head -n 1 | cut -d'"' -f2 || true)
-          PDK_SPECIFIC=$(sed -n "/${PDK_NAME}/,/fi/p" action.yml \
-            | grep -oE 'LIBRELANE_VERSION="[0-9A-Za-z._-]+"' \
-            | head -n 1 | cut -d'"' -f2 || true)
-          BUNDLED="${PDK_SPECIFIC:-$GLOBAL}"
+          # Dump for the audit trail
+          sed -n '/librelane-version/,/required/p' action.yml | sed 's/^/    /'
+          BUNDLED=$(awk '/librelane-version:/{f=1} f && /^ *default:/{gsub(/.*default: *.[^'\'']*.?/, ""); print; exit}' action.yml)
+          # Simpler and more robust:
+          BUNDLED=$(sed -n "s/^ *default: *'\([^']*\)'.*/\1/p" action.yml | head -n 1)
           [[ -n "$BUNDLED" ]] || {
-            echo "::error::Could not resolve LIBRELANE_VERSION for ${PDK_NAME} from action.yml — read the dump above and pin it manually."
+            echo "::error::Could not resolve the librelane-version input default from action.yml — read the dump above and pin it manually."
             exit 1
           }
           echo "version=$BUNDLED" >> "$GITHUB_OUTPUT"
-          echo "✅ tt-gds-action@${ACTION_REF} bundles LibreLane ${BUNDLED} for ${PDK_NAME}"
+          echo "✅ tt-gds-action@${ACTION_REF} defaults LibreLane to ${BUNDLED}"
 
       - name: Resolve PDK SHA from tt template submodule
         id: pdksha
