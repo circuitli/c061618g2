@@ -285,10 +285,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ~/.config/workcraft
-          # Expand the ${PDK_ROOT} placeholder at install time — Workcraft's
+          # Expand the placeholders at install time — Workcraft's
           # settings parser does not read shell environment variables itself.
-          sed "s|\${PDK_ROOT}|${PDK_ROOT//|/\\|}|g" formal/project.xml \
-            > ~/.config/workcraft/workcraft-settings.xml
+          sed -e "s|\${PDK_ROOT}|${PDK_ROOT//|/\\|}|g" \
+            -e "s|\${PDK_NAME}|${PDK_NAME}|g" \
+            -e "s|\${CELL_PREFIX}|${PDK_NAME#ihp-}|g" \
+            formal/project.xml > ~/.config/workcraft/workcraft-settings.xml
           echo "Installed settings:"
           cat ~/.config/workcraft/workcraft-settings.xml
 
@@ -723,11 +725,15 @@ jobs:
           TEST_DIR="${{ github.workspace }}/test"
           REPO="${{ github.workspace }}"
 
-          # Every known family except the current one is stale
+          # Every known family except the current one is stale.
+          # Match only path-like / library-bearing occurrences so legitimate
+          # multi-PDK constructs (case-branch arms, "pdk::<family>" override
+          # keys, comments) don't false-positive.
           for other in ihp-sg13g2 ihp-sg13cmos5l gf180mcuD; do
             [ "$other" = "$PDK_NAME" ] && continue
-            if grep -rn "$other" "$REPO/formal/" "$REPO/test/" "$REPO/Makefile" "$REPO/src/"; then
-              echo "::error::stale '$other' references — project PDK is $PDK_NAME."
+            if grep -rnE "${other}(/|_stdcell|libs\.ref|libs\.tech)" \
+                 "$REPO/formal/" "$REPO/test/" "$REPO/Makefile" "$REPO/src/"; then
+              echo "::error::stale '$other' path/library references — project PDK is $PDK_NAME."
               exit 1
             fi
           done
