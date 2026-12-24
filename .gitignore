@@ -36,3 +36,4 @@ formal/sg13g2_stdcell.v
 
 # SymbiYosys Proof Output Directory
 formal/project/
+/gds_full.log
