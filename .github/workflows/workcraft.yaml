@@ -282,12 +282,15 @@ jobs:
           ln -s dist/template/linux/tools tools
 
       - name: Install Workcraft Settings (formal/project.xml)
+        env:
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
+          PDK_ROOT: ${{ github.workspace }}/pdk
         run: |
           set -euo pipefail
           mkdir -p ~/.config/workcraft
           # Expand the placeholders at install time — Workcraft's
           # settings parser does not read shell environment variables itself.
-          sed -e "s|\${PDK_ROOT}|${PDK_ROOT//|/\\|}|g" \
+          sed -e "s|\${PDK_ROOT}|${PDK_ROOT}|g" \
             -e "s|\${PDK_NAME}|${PDK_NAME}|g" \
             -e "s|\${CELL_PREFIX}|${PDK_NAME#ihp-}|g" \
             formal/project.xml > ~/.config/workcraft/workcraft-settings.xml
