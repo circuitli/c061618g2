@@ -82,10 +82,11 @@ jobs:
           set -o pipefail
           cd test
           rm -f coverage.dat
-          # Cocotb bakes the per-run RUNNER_TEMP verilated.h path into Vtop.mk;
-          # a cache-restored Vtop.mk points at a dead temp dir. Kill every
-          # generated makefile/dep file under sim_build, any sim dir.
-          find sim_build -type f \( -name 'Vtop.mk' -o -name 'Vtop.d' \) -delete 2>/dev/null || true
+          # Cocotb bakes the per-run RUNNER_TEMP verilated.h path into every
+          # generated artifact under sim_build (Vtop.mk, .d deps, .o objects,
+          # the whole Mdir). A cache-restored sim_build is unbuildable —
+          # wipe it entirely and accept the rebuild cost.
+          rm -rf sim_build
           make SIM=verilator 2>&1 | tee "$GITHUB_WORKSPACE/verilator_run.log"
 
       - name: Fail loudly if no line coverage was produced
