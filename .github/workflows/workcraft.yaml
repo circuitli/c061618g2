@@ -305,7 +305,13 @@ jobs:
           CELL_PREFIX="${PDK_NAME#ihp-}"     # sg13cmos5l
           SRC="$PDK_ROOT/${PDK_NAME}/libs.ref/${CELL_PREFIX}_stdcell/verilog/${CELL_PREFIX}_stdcell.v"
           DST="./stdcell_clean.v"
-          cp "$SRC" "$DST"
+          cp "$SRC" "$DST" || {
+            echo "::error::stdcell Verilog not found at: $SRC"
+            echo "PDK_ROOT=$PDK_ROOT  PDK_NAME=$PDK_NAME"
+            echo "=== libs.ref tree (verilog files) ==="
+            find "$PDK_ROOT/${PDK_NAME}/libs.ref" -name '*.v' 2>/dev/null | head -n 40
+            exit 1
+          }
 
           # 0. Sanity-check the SOURCE before any mutation: a truncated or
           #    symlink-broken copy explains "collapsed to 0" better than cleaning.
@@ -841,6 +847,7 @@ jobs:
       - name: Debug offending line
         if: failure()
         run: |
+          [ -f "$GITHUB_WORKSPACE/stdcell_clean.v" ] || { echo "::notice::stdcell_clean.v was never created — see the Extract step failure."; exit 0; }
           sed -n '1025,1040p' "$GITHUB_WORKSPACE/stdcell_clean.v"
           grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$GITHUB_WORKSPACE/stdcell_clean.v" \
             | grep -v ' yinst_' | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' || true
