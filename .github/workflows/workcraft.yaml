@@ -765,7 +765,7 @@ jobs:
             exit 1
           fi
           echo "🎯 Found Target Netlist: $NETLIST_FILE"
-          export NETLIST_ABS="$NETLIST_FILE"   # <-- what project.js consumes
+          export NETLIST_ABS="$COMBINED_FILE"   # sanitized, Yosys-flattened netlist
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
