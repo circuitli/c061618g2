@@ -58,7 +58,7 @@ import os
 pdk_var = os.environ.get("PDK", "")
 
 # Determine if the target match requires the Verilog macro define flag
-define_flag = "-DIHP_SG13G2" if pdk_var == "ihp-sg13g2" else ""
+define_flag = "-D" + pdk_var.replace("ihp-", "IHP_").replace("-", "").upper() if pdk_var.startswith("ihp-") else ""
 
 # 2. DEBUG PRINT: Bypasses SBY's block and forces the text directly to your console terminal
 #sys.stderr.write(f"\n[SBY DEBUG] PDK active variable value is: '{pdk_var}'\n")
