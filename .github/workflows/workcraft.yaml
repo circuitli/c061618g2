@@ -30,8 +30,27 @@ env:
   WORKCRAFT_REF: "0bd07ea1e2b9a005baefc9028cfccec7971f7019"
 
 jobs:
+  dedup:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Skip if a gds run for this SHA is pending
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PENDING=$(gh run list --workflow=gds.yaml --commit=${{ github.sha }} \
+            --json status -q '[.[] | select(.status != "completed")] | length' || true)
+          if [ "${PENDING:-0}" -gt 0 ]; then
+            echo "::notice::gds run for this SHA still pending — workflow_run will re-verify with the netlist."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
   workcraft:
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    needs: dedup
+    if: ${{ always() && needs.dedup.result == 'skipped' || needs.dedup.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     # Grant explicit API permission to read actions history and list artifacts
     permissions:
@@ -155,32 +174,38 @@ jobs:
       - name: Cache PDK clone
         uses: actions/cache@v4
         with:
-          path: /home/runner/pdk-clone
+          path: pdk
           key: pdk-clone-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
-  
-      - name: Fetch and Link IHP PDK (pinned)
+
+      - name: Fetch and Link the PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-          export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
-          export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
-          rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
-          mkdir -p "$TARGET_PDK_DIR"
+          # Cache hit: verify the pin, then just export the env vars
+          if [ -d pdk ] && [ "$(git -C pdk rev-parse HEAD)" = "$PDK_SHA" ]; then
+            echo "✅ PDK cache hit at pinned SHA"
+            echo "PDK_ROOT=${{ github.workspace }}/pdk" >> $GITHUB_ENV
+            echo "PDK=$PDK_NAME" >> $GITHUB_ENV
+            exit 0
+          fi
+          rm -rf pdk pdk_tmp
+          mkdir -p pdk
           case "$PDK_NAME" in
             ihp-sg13g2|ihp-sg13cmos5l) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
             gf180mcuD)                 PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
           esac
-          git clone --depth 1 "$PDK_REPO" "$TEMP_CLONE_DIR"          
-          cd "$TEMP_CLONE_DIR"
+          git clone --depth 1 "$PDK_REPO" pdk_tmp
+          cd pdk_tmp
           git fetch --depth 1 origin "$PDK_SHA"
           git checkout "$PDK_SHA"
           git submodule update --init --recursive
-          mv "$TEMP_CLONE_DIR/$PDK_NAME" "$TARGET_PDK_DIR/"
-          rm -rf "$TEMP_CLONE_DIR"
-          echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
+          mv "$PDK_NAME" ../pdk/
+          cd ..
+          rm -rf pdk_tmp
+          echo "PDK_ROOT=${{ github.workspace }}/pdk" >> $GITHUB_ENV
           echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       - name: Configure Gradle retries
@@ -310,9 +335,9 @@ jobs:
           fi
 
           # --- UDP tables (MUST precede the port assertion) ---
-          if [ -f ./sg13g2_dff_raw.v ] && grep -qE '^[[:space:]]*primitive' ./sg13g2_dff_raw.v; then
+          if [ -f ./cell_wrappers_raw.v ] && grep -qE '^[[:space:]]*primitive' ./cell_wrappers_raw.v; then
             echo "--- UDP tables in ihp_* DFF file ---"
-            awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' ./sg13g2_dff_raw.v
+            awk '/^[[:space:]]*primitive[[:space:]]/,/^[[:space:]]*endprimitive/' ./cell_wrappers_raw.v
           fi
 
           # 1. Strip specify blocks
@@ -378,7 +403,7 @@ jobs:
             cat $DFF_FILES > ./cell_wrappers_raw.v
           fi
 
-          if [ -f ./sg13g2_dff_raw.v ]; then
+          if [ -f ./cell_wrappers_raw.v ]; then
             for c in ihp_latch ihp_latch_r ihp_latch_s ihp_latch_sr_0 ihp_latch_sr_1 \
                      ihp_dff ihp_dff_r ihp_dff_s ihp_dff_sr_0 ihp_dff_sr_1 \
                      ihp_dff_err ihp_dff_r_err ihp_dff_s_err ihp_dff_sr_err \
@@ -387,7 +412,7 @@ jobs:
                 $0 ~ "^[[:space:]]*primitive[[:space:]]+" cell "[[:space:]]*\\(" { inprim = 1 }
                 inprim { buf = buf " " $0 }
                 inprim && /;/ { print buf; exit }
-              ' ./sg13g2_dff_raw.v \
+              ' ./cell_wrappers_raw.v \
                 | sed -E 's/.*primitive[[:space:]]+[A-Za-z0-9_$]+[[:space:]]*\(//; s/\);.*//' \
                 | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//')
               echo "primitive $c ports: $PORTS"
@@ -410,7 +435,7 @@ jobs:
                 "ihp_mux4:z, a, b , c, d, s0, s1")           ;;
                 "ihp_mux8:z, a, b , c, d, e, f, g, h, s0, s1, s2") ;;
                 *)
-                  echo "::error::Port order/behavior of '$$c' does not match the wrapper table (got: '$$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
+                  echo "::error::Port order/behavior of '$c' does not match the wrapper table (got: '$PORTS'). Update the wrappers to match the dumped UDP table in the step log above."
                   exit 1
                   ;;
               esac
@@ -692,6 +717,7 @@ jobs:
         shell: bash
         env:
           NETLIST_ABS: ${{ github.workspace }}/test/combined_netlist.v
+          PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -euo pipefail
 
@@ -699,8 +725,24 @@ jobs:
           MACROS_DIR="${{ github.workspace }}/macros"
           TEST_DIR="${{ github.workspace }}/test"
 
-          grep -rn 'ihp-sg13g2\|sg13g2' formal/
-          grep -rn 'sg13g2\|ihp-sg13g2' .github/workflows/ formal/ test/ Makefile
+          # Family-aware cell prefix
+          case "$PDK_NAME" in
+            ihp-*)     CELL_PREFIX="${PDK_NAME#ihp-}" ;;   # sg13g2 / sg13cmos5l
+            gf180mcuD) CELL_PREFIX="gf180mcu" ;;            # not used by the greps below
+          esac
+
+          # Every known family except the current one is stale
+          for other in ihp-sg13g2 ihp-sg13cmos5l gf180mcuD; do
+            [ "$other" = "$PDK_NAME" ] && continue
+            if grep -rn "$other" formal/ test/ Makefile src/; then
+              echo "::error::stale '$other' references — project PDK is $PDK_NAME."
+              exit 1
+            fi
+          done
+
+          # Current family must be present where it matters
+          grep -rn "$PDK_NAME\|$CELL_PREFIX" formal/ Makefile \
+            || { echo "::error::No $PDK_NAME/$CELL_PREFIX reference in formal/ or Makefile."; exit 1; }
 
           MACRO_FILES=""
           if [ -d "$MACROS_DIR/nl" ] && ls "$MACROS_DIR"/nl/*.v &>/dev/null; then
