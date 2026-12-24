@@ -24,7 +24,6 @@ concurrency:
 
 env:
   # Match the LibreLane bundled inside tt-gds-action@ttihp27a.
-  # Confirm with: git show ttihp27a:action.yml | grep LIBRELANE_VERSION
   LIBRELANE_VERSION: "3.1.0"
 
 jobs:
@@ -110,7 +109,6 @@ jobs:
         if: steps.check_makefile.outputs.exists == 'true'
         shell: bash
         env:
-          PDK_ROOT: /home/runner/pdk
           PDK: ${{ steps.pdk.outputs.PDK_NAME }}
           PDK_TARGET: ${{ steps.pdk.outputs.PDK_NAME }}
           LIBRELANE_VERSION: ${{ env.LIBRELANE_VERSION }}
