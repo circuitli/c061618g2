@@ -720,7 +720,7 @@ jobs:
         shell: bash
         env:
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
-          NETLIST_ABS: ${{ github.workspace }}/gds_drop   
+          NETLIST_FILE: ${{ github.workspace }}/gds_drop   # resolved later in-script
         run: |
           set -euo pipefail
 
@@ -765,6 +765,7 @@ jobs:
             exit 1
           fi
           echo "🎯 Found Target Netlist: $NETLIST_FILE"
+          export NETLIST_ABS="$NETLIST_FILE"   # <-- what project.js consumes
 
           COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
