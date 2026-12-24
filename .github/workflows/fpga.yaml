@@ -3,6 +3,10 @@ name: fpga
 on:
   push:
     branches: []
+    paths:
+      - 'src/**'
+      - 'info.yaml'
+      - '.github/workflows/fpga.yaml'
   workflow_dispatch:
 
 # =========================================================================
