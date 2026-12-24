@@ -9,6 +9,10 @@ var designFile = java.lang.System.getenv("NETLIST_ABS");
 if (designFile == null) {
     throw new Error("NETLIST_ABS env var not set — check workflow step env.");
 }
+if (!designFile.endsWith(".v")) {
+    throw new Error("NETLIST_ABS must point at a .v FILE, got: " + designFile +
+        " — resolve the netlist in the workflow step before exec.");
+}
 print("Import target: " + designFile);
 
 var work;
