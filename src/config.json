@@ -50,7 +50,10 @@
     "RUN_ANTENNA_REPAIR": true,
     "RUN_HEURISTIC_DIODE_INSERTION": true,
 
-    "FP_PRUNE_THRESHOLD": 0
+    "FP_PRUNE_THRESHOLD": 0,
+
+    "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
+    "FP_PDN_VPITCH": 38.87
   },
 
   "pdk::ihp-sg13cmos5l": {
@@ -79,7 +82,14 @@
     "RUN_ANTENNA_REPAIR": true,
     "RUN_HEURISTIC_DIODE_INSERTION": true,
 
-    "FP_PRUNE_THRESHOLD": 0
+    "FP_PRUNE_THRESHOLD": 0,
+
+    "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
+    "PDN_VPITCH": 50.0,
+    "PDN_VWIDTH": 2.1,
+
+    "//": "Only export pin area in LEF (without any connected nets)",
+    "MAGIC_WRITE_LEF_PINONLY": 1
   },
 
   "pdk::sky130*": {
@@ -242,8 +252,8 @@
 
   "FP_IO_HLENGTH": 2,
   "FP_IO_VLENGTH": 2,
-
-  "FP_PDN_VPITCH": 38.87,
+  "IO_PIN_H_LENGTH": 2,
+  "IO_PIN_V_LENGTH": 2,
 
   "//": "Clock",
   "RUN_CTS": 0,
