@@ -712,27 +712,28 @@ jobs:
         run: |
           set -euo pipefail
 
-          TARGET_DIR="${{ github.workspace }}/gds_drop"
-          MACROS_DIR="${{ github.workspace }}/macros"
-          TEST_DIR="${{ github.workspace }}/test"
-
           # Family-aware cell prefix
           case "$PDK_NAME" in
             ihp-*)     CELL_PREFIX="${PDK_NAME#ihp-}" ;;   # sg13g2 / sg13cmos5l
             gf180mcuD) CELL_PREFIX="gf180mcu" ;;            # not used by the greps below
           esac
 
+          TARGET_DIR="${{ github.workspace }}/gds_drop"
+          MACROS_DIR="${{ github.workspace }}/macros"
+          TEST_DIR="${{ github.workspace }}/test"
+          REPO="${{ github.workspace }}"
+
           # Every known family except the current one is stale
           for other in ihp-sg13g2 ihp-sg13cmos5l gf180mcuD; do
             [ "$other" = "$PDK_NAME" ] && continue
-            if grep -rn "$other" formal/ test/ Makefile src/; then
+            if grep -rn "$other" "$REPO/formal/" "$REPO/test/" "$REPO/Makefile" "$REPO/src/"; then
               echo "::error::stale '$other' references — project PDK is $PDK_NAME."
               exit 1
             fi
           done
 
           # Current family must be present where it matters
-          grep -rn "$PDK_NAME\|$CELL_PREFIX" formal/ Makefile \
+          grep -rn "$PDK_NAME\|$CELL_PREFIX" "$REPO/formal/" "$REPO/Makefile" \
             || { echo "::error::No $PDK_NAME/$CELL_PREFIX reference in formal/ or Makefile."; exit 1; }
 
           MACRO_FILES=""
