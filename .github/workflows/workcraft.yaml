@@ -734,6 +734,7 @@ jobs:
           MACROS_DIR="${{ github.workspace }}/macros"
           TEST_DIR="${{ github.workspace }}/test"
           REPO="${{ github.workspace }}"
+          COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
           # Every known family except the current one is stale.
           # Match only path-like / library-bearing occurrences so legitimate
@@ -766,8 +767,6 @@ jobs:
           fi
           echo "🎯 Found Target Netlist: $NETLIST_FILE"
           export NETLIST_ABS="$COMBINED_FILE"   # sanitized, Yosys-flattened netlist
-
-          COMBINED_FILE="$GITHUB_WORKSPACE/test/combined_netlist.v"
 
           # Top-level netlist + cleaned stdcell lib ONLY — no sg13g2_dff_wrappers.v here.
           READ_SCRIPT=""
