@@ -14,18 +14,13 @@ concurrency:
 jobs:
   docs:
     runs-on: ubuntu-24.04
-    outputs:
-      shuttle: ${{ steps.pins.outputs.SHUTTLE }}
-      pdk_name: ${{ steps.pins.outputs.PDK_NAME }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
         with:
-          # 1. Pull down the structure completely
           submodules: recursive
-          # 2. Prevent stale build snapshots from sticking around
-          clean: true 
-
+          clean: true
+          
       - name: Read pins
         id: pins
         run: |

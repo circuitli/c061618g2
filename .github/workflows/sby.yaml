@@ -63,32 +63,38 @@ jobs:
       - name: Cache PDK clone
         uses: actions/cache@v4
         with:
-          path: /home/runner/pdk-clone
+          path: pdk
           key: pdk-clone-${{ steps.pdk.outputs.PDK_NAME }}-${{ steps.pdk.outputs.PDK_SHA }}
-  
-      - name: Fetch and Link IHP PDK (pinned)
+
+      - name: Fetch and Link the PDK (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PDK_SHA: ${{ steps.pdk.outputs.PDK_SHA }}
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
         run: |
           set -eo pipefail
-          export TARGET_PDK_DIR="${{ github.workspace }}/pdk"
-          export TEMP_CLONE_DIR="${{ github.workspace }}/pdk_tmp"
-          rm -rf "$TARGET_PDK_DIR" "$TEMP_CLONE_DIR"
-          mkdir -p "$TARGET_PDK_DIR"
+          # Cache hit: verify the pin, then just export the env vars
+          if [ -d pdk ] && [ "$(git -C pdk rev-parse HEAD)" = "$PDK_SHA" ]; then
+            echo "✅ PDK cache hit at pinned SHA"
+            echo "PDK_ROOT=${{ github.workspace }}/pdk" >> $GITHUB_ENV
+            echo "PDK=$PDK_NAME" >> $GITHUB_ENV
+            exit 0
+          fi
+          rm -rf pdk pdk_tmp
+          mkdir -p pdk
           case "$PDK_NAME" in
             ihp-sg13g2|ihp-sg13cmos5l) PDK_REPO="https://github.com/IHP-GmbH/IHP-Open-PDK.git" ;;
             gf180mcuD)                 PDK_REPO="https://github.com/google/gf180mcu-pdk.git" ;;
           esac
-          git clone --depth 1 "$PDK_REPO" "$TEMP_CLONE_DIR"          
-          cd "$TEMP_CLONE_DIR"
+          git clone --depth 1 "$PDK_REPO" pdk_tmp
+          cd pdk_tmp
           git fetch --depth 1 origin "$PDK_SHA"
           git checkout "$PDK_SHA"
           git submodule update --init --recursive
-          mv "$TEMP_CLONE_DIR/$PDK_NAME" "$TARGET_PDK_DIR/"
-          rm -rf "$TEMP_CLONE_DIR"
-          echo "PDK_ROOT=$TARGET_PDK_DIR" >> $GITHUB_ENV
+          mv "$PDK_NAME" ../pdk/
+          cd ..
+          rm -rf pdk_tmp
+          echo "PDK_ROOT=${{ github.workspace }}/pdk" >> $GITHUB_ENV
           echo "PDK=$PDK_NAME" >> $GITHUB_ENV
 
       - name: Install OSS CAD Suite
