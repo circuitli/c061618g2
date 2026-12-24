@@ -36,6 +36,13 @@ module mux2_1 (
         .S(S), 
         .Y(Y)
     );
+`elsif IHP_SG13CMOS5L
+    sg13cmos5l_mux2_1 u_cell (
+        .A0(A0), 
+        .A1(A1), 
+        .S(S), 
+        .Y(Y)
+    );
 `elsif SKY130
     // SkyWater Sky130 High-Density MUX2_1
     sky130_fd_sc_hd__mux2_1 u_cell (

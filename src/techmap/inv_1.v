@@ -29,6 +29,8 @@ module inv_1 (
 `ifdef IHP_SG13G2
     // IHP SG130G2 Standard Density Inverter
     sg13g2_inv_1 u_cell (.A(A), .Y(Y));
+`elsif IHP_SG13CMOS5L
+    sg13cmos5l_inv_1 u_cell (.A(A), .Y(Y));
 `elsif SKY130
     // SkyWater Sky130 High-Density Inverter
     sky130_fd_sc_hd__inv_1 u_cell (.A(A), .Y(Y));

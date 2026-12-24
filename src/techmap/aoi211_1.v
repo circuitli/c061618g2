@@ -55,7 +55,30 @@ module aoi211_1 (
         .A(ao_combined_net),
         .Y(Y) 
     );
+`elsif IHP_SG13CMOS5L
+    wire ao_combined_net;
+    wire or_bracket_net;
 
+    // 1. OR the feedback node (B1) and the reset trigger (C1)
+    sg13cmos5l_or2_1 u_ihp_or (
+        .A(B1),
+        .B(C1),
+        .X(or_bracket_net)
+    );
+
+    // 2. AND-OR core: X = (A1 & A2) | B1
+    sg13cmos5l_a21o_1 u_ihp_ao_core (
+        .A1(A1),
+        .A2(A2),
+        .B1(or_bracket_net),
+        .X(ao_combined_net)
+    );
+
+    // 3. Invert: Y = !((A1 & A2) | B1 | C1)
+    sg13cmos5l_inv_1 u_ihp_output_inv (
+        .A(ao_combined_net),
+        .Y(Y)
+    );
 `elsif SKY130
     // SkyWater Sky130 Native High-Density Cell
     sky130_fd_sc_hd__aoi211_1 u_sky_aoi (

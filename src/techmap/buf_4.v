@@ -29,6 +29,8 @@ module buf_4 (
 `ifdef IHP_SG13G2
     // IHP SG130G2 Standard Density Buffer (Drive 4 maps to structural X port)
     sg13g2_buf_4 u_cell (.A(A), .X(X));
+`elsif IHP_SG13CMOS5L
+    sg13cmos5l_buf_4 u_cell (.A(A), .X(X));
 `elsif SKY130
     // SkyWater Sky130 High-Density Buffer (Maps to drive strength 4 variant)
     sky130_fd_sc_hd__buf_4 u_cell (.A(A), .X(X));
