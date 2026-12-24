@@ -68,7 +68,7 @@
     "FP_TAPCELL_DIST": 60,
 
     "RUN_ANTENNA_REPAIR": true,
-    "RUN_HEURISTIC_DIODE_INSERTION": true
+    "RUN_HEURISTIC_DIODE_INSERTION": true,
   },
 
   "pdk::ihp-sg13cmos5l": {
@@ -118,7 +118,10 @@
     "FP_TAPCELL_DIST": 60,
 
     "RUN_ANTENNA_REPAIR": true,
-    "RUN_HEURISTIC_DIODE_INSERTION": true
+    "RUN_HEURISTIC_DIODE_INSERTION": true,
+
+    "//": "Only export pin area in LEF (without any connected nets)",
+    "MAGIC_WRITE_LEF_PINONLY": 1
   },
 
   "pdk::sky130*": {
