@@ -720,6 +720,7 @@ jobs:
         shell: bash
         env:
           PDK_NAME: ${{ steps.pdk.outputs.PDK_NAME }}
+          NETLIST_ABS: ${{ github.workspace }}/gds_drop   
         run: |
           set -euo pipefail
 
