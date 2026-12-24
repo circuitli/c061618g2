@@ -34,6 +34,12 @@ module and2_1 (
         .B(B), 
         .X(X)
     );
+elsif IHP_SG13CMOS5L
+    sg13cmos5l_and2_1 u_cell (
+        .A(A), 
+        .B(B), 
+        .X(X)
+    );
 `elsif SKY130
     // SkyWater Sky130 High-Density AND2_1
     sky130_fd_sc_hd__and2_1 u_cell (
