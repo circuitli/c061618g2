@@ -37,14 +37,6 @@ jobs:
           # 2. Prevent stale build snapshots from sticking around
           clean: true 
 
-      - name: Setup Verilator Compilation Cache
-        uses: actions/cache@v4
-        with:
-          path: test/sim_build
-          key: ${{ runner.os }}-verilator-gls-cov-${{ hashFiles('test/*.py', 'src/**', 'test/Makefile') }}
-          # No restore-keys fallback: a prefix-only hit would restore a
-          # sim_build compiled from previous sources — silent stale coverage.
-
       - name: Set up Python Runtime
         uses: actions/setup-python@v6
         with:
