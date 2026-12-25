@@ -98,8 +98,7 @@ $(MACRO_NAMES):
 	if [ -n "$$RAW_PNL"  ]; then cp "$$RAW_PNL"  "$(OUTPUT_DIR)/pnl"; fi; \
 	if [ -n "$$RAW_SPEF" ]; then cp "$$RAW_SPEF" "$(OUTPUT_DIR)/spef"; fi; \
 	\
-	echo "✅ Successfully delivered abstract views for [$$@] to: $$(OUTPUT_DIR)"
-
+	echo "✅ Successfully delivered abstract views for [$@] to: $(OUTPUT_DIR)"
 
 # Clean environment workspace pass
 clean:
