@@ -1,11 +1,10 @@
 {
   "DESIGN_NAME": "c061618g2",
   "VERILOG_FILES": [
-    "dir::../../deps/c061618g2/src/module/c061618g2.sv"
+    "dir::../../src/module/c061618g2.sv"
   ],
 
   "VERILOG_INCLUDE_DIRS": [
-    "dir::../../deps/c061618g2"
   ],
 
   "PNR_SDC_FILE": "dir::../../src/mmu_constraints.sdc",
@@ -66,12 +65,6 @@
     "PDN_VOFFSET": 10.78,
     "PDN_VPITCH": 22.26,
 
-    "_fp_pdn_enable_pins": true,
-    "_fp_pdn_global_connections": null,
-    "_fp_io_mode": 1,
-    "_fp_io_edge_padding": 0.46,
-    "_FP_IO_MIN_DISTANCE": 0.96,
-
     "PDN_SKIPTRIM": false,
 
     "RUN_TAP_ENDCAP_INSERTION": true,
@@ -83,6 +76,8 @@
 
   "pdk::ihp-sg13cmos5l": {
     "VERILOG_DEFINES": [ "IHP_SG13CMOS5L" ],
+    "LVS_FLATTEN_CELLS": [],
+    "_LVS_FLATTEN_CELLS": [ "sg13cmos5l_tielo", "sg13cmos5l_tiehi", "sg13cmos5l_antennanp", "sg13cmos5l_fill_1", "sg13cmos5l_fill_2", "sg13cmos5l_fill_4", "sg13cmos5l_decap_4", "sg13cmos5l_decap_8" ],
     "LVS_IGNORE_CELLS": [
       "sg13cmos5l_fill_1",
       "sg13cmos5l_fill_2",
@@ -116,11 +111,16 @@
     "PDN_VOFFSET": 10.78,
     "PDN_VPITCH": 22.26,
 
+    "PDN_SKIPTRIM": false,
+
     "RUN_TAP_ENDCAP_INSERTION": true,
     "FP_TAPCELL_DIST": 60,
 
     "RUN_ANTENNA_REPAIR": true,
-    "RUN_HEURISTIC_DIODE_INSERTION": true
+    "RUN_HEURISTIC_DIODE_INSERTION": true,
+
+    "//": "Only export pin area in LEF (without any connected nets)",
+    "MAGIC_WRITE_LEF_PINONLY": 1
   },
 
   "pdk::sky130*": {
