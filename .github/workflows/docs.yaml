@@ -43,3 +43,5 @@ jobs:
 
       - name: Build docs
         uses: TinyTapeout/tt-gds-action/docs@ttihp27a
+        with:
+          pdk: ${{ steps.pins.outputs.PDK_NAME }}
