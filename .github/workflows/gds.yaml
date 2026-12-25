@@ -216,6 +216,49 @@ jobs:
           fi
           echo "✅ macros.yaml LibreLane ${MACRO_LL} matches the action bundle."
 
+  topmetal-check:
+    needs: gds
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Download GDS artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eo pipefail
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            RUN_ID="${{ github.event.workflow_run.id }}"
+          else
+            RUN_ID=$(gh run list --workflow="gds.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId' || true)
+          fi
+          [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ] || { echo "::error::No gds run found"; exit 1; }
+          gh run download "$RUN_ID" --name tt_submission --dir gds_drop/
+
+      - name: Count TopMetal1 shapes
+        run: |
+          set -euo pipefail
+          pip install klayout
+          GDS=$(find gds_drop -name '*.gds' -printf '%s %p\n' | sort -rn | sed -n '1s/^[0-9]* //p')
+          [ -n "$GDS" ] || { echo "::error::No GDS in tt_submission"; exit 1; }
+          echo "Auditing: $GDS"
+          python - "$GDS" <<'EOF'
+          import sys, klayout.db as db
+          ly = db.Layout()
+          ly.read(sys.argv[1])
+          for name, layer, datatype in [("TopMetal1", 13, 68), ("TopMetal2", 13, 69)]:
+              ii = ly.find_layer(layer, datatype)
+              n = 0
+              if ii is not None:
+                  n = sum(ly.cell(c).shapes(ii).size() for c in range(ly.cells()))
+              print(f"{name} ({layer}/{datatype}): {n} shapes")
+              if n != 0:
+                  print(f"::error::{name} contains {n} shapes — TT reserves it for the chip-level grid; PDN profile regressed.")
+                  sys.exit(1)
+          print("✅ No TopMetal1/TopMetal2 shapes in project GDS.")
+          EOF
+
   precheck:
     needs: gds
     runs-on: ubuntu-24.04
