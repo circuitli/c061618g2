@@ -236,7 +236,7 @@ jobs:
 
       - name: Count TopMetal1 shapes
         env:
-          KLAYOUT_VERSION: "0.29.8"   # pin; verify against the version klayout PyPI actually serves
+          KLAYOUT_VERSION: "0.30.14"
         run: |
           set -euo pipefail
           pip install "klayout==${KLAYOUT_VERSION}"
