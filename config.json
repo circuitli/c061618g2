@@ -1,7 +1,11 @@
 {
   "DESIGN_NAME": "c061618g2",
   "VERILOG_FILES": [
-    "dir::../../src/module/c061618g2.sv"
+    "dir::../../deps/c061618g2/src/module/c061618g2.sv"
+  ],
+
+  "VERILOG_INCLUDE_DIRS": [
+    "dir::../../deps/c061618g2"
   ],
 
   "PNR_SDC_FILE": "dir::../../src/mmu_constraints.sdc",
@@ -62,19 +66,23 @@
     "PDN_VOFFSET": 10.78,
     "PDN_VPITCH": 22.26,
 
+    "_fp_pdn_enable_pins": true,
+    "_fp_pdn_global_connections": null,
+    "_fp_io_mode": 1,
+    "_fp_io_edge_padding": 0.46,
+    "_FP_IO_MIN_DISTANCE": 0.96,
+
     "PDN_SKIPTRIM": false,
 
     "RUN_TAP_ENDCAP_INSERTION": true,
     "FP_TAPCELL_DIST": 60,
 
     "RUN_ANTENNA_REPAIR": true,
-    "RUN_HEURISTIC_DIODE_INSERTION": true,
+    "RUN_HEURISTIC_DIODE_INSERTION": true
   },
 
   "pdk::ihp-sg13cmos5l": {
     "VERILOG_DEFINES": [ "IHP_SG13CMOS5L" ],
-    "LVS_FLATTEN_CELLS": [],
-    "_LVS_FLATTEN_CELLS": [ "sg13cmos5l_tielo", "sg13cmos5l_tiehi", "sg13cmos5l_antennanp", "sg13cmos5l_fill_1", "sg13cmos5l_fill_2", "sg13cmos5l_fill_4", "sg13cmos5l_decap_4", "sg13cmos5l_decap_8" ],
     "LVS_IGNORE_CELLS": [
       "sg13cmos5l_fill_1",
       "sg13cmos5l_fill_2",
@@ -82,15 +90,11 @@
       "sg13cmos5l_decap_4",
       "sg13cmos5l_decap_8"
     ],
-    "VDD_NETS": [ "VDPWR" ],
-    "GND_NETS": [ "VGND" ],
+    "VDD_NETS": [ "vdd" ],
+    "GND_NETS": [ "vss" ],
 
     "FP_CORE_UTIL": 55,
     "PL_TARGET_DENSITY_PCT": 65,
-    "____DIE_AREA": [ 0.0, 0.0, 110.40, 37.80 ],
-    "____CORE_AREA": [ 0.0, 0.0, 110.40, 37.80 ],
-    "_____DIE_AREA": [ 0.0, 0.0, 121.44, 37.80 ],
-    "_____CORE_AREA": [ 0.0, 0.0, 121.44, 37.80 ],
     "DIE_AREA": [ 0.0, 0.0, 132.48, 37.80 ],
     "CORE_AREA": [ 0.0, 0.0, 132.48, 37.80 ],
 
@@ -112,16 +116,11 @@
     "PDN_VOFFSET": 10.78,
     "PDN_VPITCH": 22.26,
 
-    "PDN_SKIPTRIM": false,
-
     "RUN_TAP_ENDCAP_INSERTION": true,
     "FP_TAPCELL_DIST": 60,
 
     "RUN_ANTENNA_REPAIR": true,
-    "RUN_HEURISTIC_DIODE_INSERTION": true,
-
-    "//": "Only export pin area in LEF (without any connected nets)",
-    "MAGIC_WRITE_LEF_PINONLY": 1
+    "RUN_HEURISTIC_DIODE_INSERTION": true
   },
 
   "pdk::sky130*": {
