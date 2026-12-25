@@ -122,6 +122,36 @@ jobs:
           # Record the (layer, datatype) for both metals in tt-spec.md and only then
           # trust the 13/68, 13/69 gate as a PDN-regression tripwire.
 
+          # Iterate over whatever PDKs are actually installed at PDK_ROOT — no hardcoded list.
+          for pdk_path in "$PDK_ROOT"/*/; do
+            pdk=$(basename "$pdk_path")
+            # Derive the stdcell library name per family
+            case "$pdk" in
+              ihp-*)     CELL_PREFIX="${pdk#ihp-}" ;;                     # sg13g2 / sg13cmos5l
+              gf180mcuD) CELL_PREFIX="gf180mcu_fd_sc_mcu7t5v0" ;;
+              *)         CELL_PREFIX="$pdk" ;;
+            esac
+            STDCELL_LEF="$PDK_ROOT/$pdk/libs.ref/$CELL_PREFIX\_stdcell/lef/$CELL_PREFIX\_stdcell.lef"
+
+            echo "=== $pdk ==="
+            echo "--- SITE (row geometry) ---"
+            if [ -f "$STDCELL_LEF" ]; then
+              grep -A4 "^SITE" "$STDCELL_LEF" | head -6
+            else
+              echo "::warning::stdcell LEF not at $STDCELL_LEF — searching:"
+              find "$PDK_ROOT/$pdk/libs.ref" -name "*.lef" 2>/dev/null | grep -i stdcell | head
+            fi
+
+            echo "--- PDN defaults in librelane config.tcl ---"
+            CFG="$PDK_ROOT/$pdk/libs.tech/librelane/config.tcl"
+            if [ -f "$CFG" ]; then
+              grep -nE "FP_PDN|PDN_(V|H)(WIDTH|PITCH|OFFSET)" "$CFG"
+            else
+              echo "::warning::config.tcl not at $CFG — searching:"
+              find "$PDK_ROOT/$pdk/libs.tech" -name "config.tcl" 2>/dev/null | head
+            fi
+          done
+
           echo "🚀 Native macro hardening..."
 
           # Execute make exactly once and record the numeric status code
@@ -149,6 +179,57 @@ jobs:
 
           echo "=== SEARCHING FOR MAGIC DRC LOGS ==="
           find . -name "*.magic.drc" -exec echo "--- FILE: {} ---" \; -exec head -n 50 {} \;
+
+          echo "=== GEOMETRY CHECK ==="
+          set -u
+          PDK_NAME=$(tr -d '[:space:]' < pdk.name)
+          case "$PDK_NAME" in
+            ihp-*)     CELL_PREFIX="${PDK_NAME#ihp-}" ;;
+            gf180mcuD) CELL_PREFIX="gf180mcu_fd_sc_mcu7t5v0" ;;
+            *)         CELL_PREFIX="$PDK_NAME" ;;
+          esac
+          PDK_DIR="$PDK_ROOT/$PDK_NAME"
+          LEF_DIR="$PDK_DIR/libs.ref/${CELL_PREFIX}_stdcell/lef"
+
+          echo "PDK=$PDK_NAME  CELL_PREFIX=$CELL_PREFIX"
+
+          echo "=== stdcell LEF ==="
+          if [ -f "$LEF_DIR/${CELL_PREFIX}_stdcell.lef" ]; then
+            echo "--- SITE (row geometry) ---"
+            grep -A4 "^SITE" "$LEF_DIR/${CELL_PREFIX}_stdcell.lef" | head -6
+            echo "--- power pins (authoritative followpin pitch) ---"
+            grep -B3 -A8 "USE POWER" "$LEF_DIR/${CELL_PREFIX}_stdcell.lef" | head -40
+          else
+            echo "::warning::stdcell LEF not at $LEF_DIR — searching:"
+            find "$PDK_DIR/libs.ref" -name "*.lef" 2>/dev/null | grep -i stdcell | head
+          fi
+
+          echo "=== tech LEF (discover, don't guess) ==="
+          TECH_LEF=$(find "$PDK_DIR" -name "*_tech.lef" -o -name "*.tlef" 2>/dev/null | head -1)
+          if [ -n "$TECH_LEF" ]; then
+            echo "tech LEF: $TECH_LEF"
+            grep -B2 -A10 "LAYER Metal1" "$TECH_LEF" | grep -iE "pitch|direction|width" | head
+          else
+            echo "::warning::no tech LEF found under $PDK_DIR"
+          fi
+
+          echo "=== librelane config.tcl PDN defaults ==="
+          CFG="$PDK_DIR/libs.tech/librelane/config.tcl"
+          if [ -f "$CFG" ]; then
+            grep -nE "FP_PDN|PDN_(V|H)(WIDTH|PITCH|OFFSET)" "$CFG"
+          else
+            echo "::warning::config.tcl not at $CFG — searching:"
+            find "$PDK_DIR/libs.tech" -name "config.tcl" 2>/dev/null | head
+          fi
+
+          echo "=== PDN grid actually built (latest failing run) ==="
+          PDN_LOG=$(find ./openlane -name "openroad-generatepdn.log" 2>/dev/null | sort | tail -1)
+          if [ -n "$PDN_LOG" ]; then
+            echo "log: $PDN_LOG"
+            grep -iE "pitch|offset|followpin|rail|grid|stripe" "$PDN_LOG" | head -40
+          else
+            echo "::warning::no openroad-generatepdn.log found under ./openlane"
+          fi
 
       - name: Upload LVS & DRC Logs
         if: always()

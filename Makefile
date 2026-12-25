@@ -82,7 +82,7 @@ $(MACRO_NAMES):
 	fi; \
 	\
 	echo "📦 Extracting abstract views for macro: $@"; \
-	mkdir -p "$$(OUTPUT_DIR)/lef" "$$(OUTPUT_DIR)/lib" "$$(OUTPUT_DIR)/gds" "$$(OUTPUT_DIR)/nl" "$$(OUTPUT_DIR)/pnl" "$$(OUTPUT_DIR)/spef"; \
+	mkdir -p "$(OUTPUT_DIR)/lef" "$(OUTPUT_DIR)/lib" "$(OUTPUT_DIR)/gds" "$(OUTPUT_DIR)/nl" "$(OUTPUT_DIR)/pnl" "$(OUTPUT_DIR)/spef"; \
 	\
 	RAW_LEF=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.lef" -print -quit); \
 	RAW_LIB=$$(find $(BUILD_DIR)/$@/runs/ -type f -name "*.lib" -print -quit); \
