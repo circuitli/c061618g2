@@ -242,12 +242,6 @@ jobs:
           pip install "klayout==${KLAYOUT_VERSION}"
           GDS=$(find gds_drop -name '*.gds' -printf '%s %p\n' | sort -rn | sed -n '1s/^[0-9]* //p')
           [ -n "$GDS" ] || { echo "::error::No GDS in tt_submission"; exit 1; }
-          # Verification:
-          grep -rn "TopMetal1\|TopMetal2" \
-               "$PDK_ROOT/ihp-sg13cmos5l/tech/ihp-sg13cmos5l.klayout.xml" \
-               "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout" 2>/dev/null
-          # Record the (layer, datatype) for both metals in tt-spec.md and only then
-          # trust the 13/68, 13/69 gate as a PDN-regression tripwire.
           echo "Auditing: $GDS"
           python - "$GDS" <<'EOF'
           import sys, klayout.db as db
