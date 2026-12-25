@@ -211,7 +211,9 @@ jobs:
       - name: Install OSS CAD Suite
         uses: YosysHQ/setup-oss-cad-suite@v4
         with:
+          version: '2025-12-03'
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          python-override: true
 
       - name: Setup Java Runtime Environment
         uses: actions/setup-java@v5
@@ -852,9 +854,19 @@ jobs:
         if: failure()
         run: |
           [ -f "$GITHUB_WORKSPACE/stdcell_clean.v" ] || { echo "::notice::stdcell_clean.v was never created — see the Extract step failure."; exit 0; }
-          sed -n '1025,1040p' "$GITHUB_WORKSPACE/stdcell_clean.v"
-          grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$GITHUB_WORKSPACE/stdcell_clean.v" \
-            | grep -v ' yinst_' | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' || true
+          # Dump a window around the first line Yosys flagged, if we can
+          # find it in the self-parse log; otherwise dump the first
+          # unnamed-instance-looking line.
+          LINE=$(grep -oE 'stdcell_clean\.v:[0-9]+' yosys_lib_selfcheck.log 2>/dev/null \
+                 | head -n 1 | cut -d: -f2 || true)
+          if [ -n "$LINE" ]; then
+            START=$(( LINE > 15 ? LINE - 15 : 1 ))
+            sed -n "${START},$(( LINE + 15 ))p" "$GITHUB_WORKSPACE/stdcell_clean.v"
+          else
+            grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_$]*[[:space:]]*\(' "$GITHUB_WORKSPACE/stdcell_clean.v" \
+              | grep -v ' yinst_' | grep -vE '\b(module|macromodule|primitive|function|task|always|initial|if|else|for|while|case|casex|casez|repeat|forever|begin|wait|table|assign)\b' \
+              | head -n 20 || true
+          fi
 
       - name: Set Summary Header
         if: always()

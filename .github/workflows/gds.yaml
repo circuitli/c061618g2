@@ -121,8 +121,6 @@ jobs:
 
   pdk-drift-check:
     runs-on: ubuntu-24.04
-    env:
-      TEMPLATE_REPO: TinyTapeout/ttihp-verilog-template   
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
@@ -176,13 +174,13 @@ jobs:
           ACTION_REF: ${{ steps.actionref.outputs.ref }}
         run: |
           set -euo pipefail
-          # ttihp27a -> tinytapeout-ihp-27a (hyphens on BOTH sides of the version)
-          TEMPLATE=$(echo "$ACTION_REF" | sed -E 's/^ttihp([0-9]+[a-z]?)$/tinytapeout-ihp-\1/')
+          # Explicit repo name — never derive it from the ref by regex
+          TEMPLATE="TinyTapeout/tinytapeout-ihp-27a"
           echo "Template repo: ${TEMPLATE}"
-          SHA=$(gh api "repos/TinyTapeout/${TEMPLATE}/git/trees/HEAD" \
+          SHA=$(gh api "repos/${TEMPLATE}/git/trees/HEAD" \
             --jq '.tree[] | select(.path=="IHP-Open-PDK") | .sha' || true)
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "::error::No 40-char IHP-Open-PDK submodule SHA found in TinyTapeout/${TEMPLATE} — resolve it manually."
+            echo "::error::No 40-char IHP-Open-PDK submodule SHA found in ${TEMPLATE} — resolve it manually."
             exit 1
           }
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -229,13 +227,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eo pipefail
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            RUN_ID="${{ github.event.workflow_run.id }}"
-          else
-            RUN_ID=$(gh run list --workflow="gds.yaml" --status=success --limit=1 --json databaseId -q '.[0].databaseId' || true)
-          fi
-          [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ] || { echo "::error::No gds run found"; exit 1; }
+          # tt_submission is produced by the gds job of THIS run
+          # (needs: gds). Never resolve it from workflow_run — that ID
+          # points at the triggering macros run, which has no GDS.
+          RUN_ID="${{ github.run_id }}"
           gh run download "$RUN_ID" --name tt_submission --dir gds_drop/
+          echo "Downloaded tt_submission from run $RUN_ID"
 
       - name: Count TopMetal1 shapes
         run: |
@@ -317,12 +314,20 @@ jobs:
           RUN_ID: ${{ steps.resolve-id.outputs.run_id }}
         run: |
           set -eo pipefail
-          gh run download "$RUN_ID" --name precompiled-macros --dir macros/
-          echo "Loaded precompiled macros:"
-          ls -R macros/
+          if gh run download "$RUN_ID" --name precompiled-macros --dir macros/ 2>/dev/null \
+             && [ -n "$(ls -A macros/ 2>/dev/null)" ]; then
+            echo "Loaded precompiled macros:"
+            ls -R macros/
+          else
+            echo "::notice::'precompiled-macros' not available — continuing without macros."
+            rm -rf macros/
+          fi
 
       - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
+        with:
+          pdk: ${{ needs.gds.outputs.pdk_name }}
+
 
   viewer:
     needs: [gds]
@@ -331,6 +336,9 @@ jobs:
       pages: write # to deploy to Pages
       id-token: write # to verify the deployment originates from an appropriate source
     steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
+      - name: GDS Viewer
+        uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
+        with:
+          pdk: ${{ needs.gds.outputs.pdk_name }}
 
   
