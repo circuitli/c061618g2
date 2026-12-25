@@ -247,7 +247,7 @@ jobs:
           import sys, klayout.db as db
           ly = db.Layout()
           ly.read(sys.argv[1])
-          for name, layer, datatype in [("TopMetal1", 13, 68), ("TopMetal2", 13, 69)]:
+          for name, layer, datatype in [("TopMetal1", 126, 0), ("TopMetal2", 134, 0)]:
               ii = ly.find_layer(layer, datatype)
               n = 0
               if ii is not None:
