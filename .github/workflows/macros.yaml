@@ -114,6 +114,14 @@ jobs:
           LIBRELANE_VERSION: ${{ env.LIBRELANE_VERSION }}
         run: |
           set -eo pipefail
+
+          # Verification:
+          grep -rn "TopMetal1\|TopMetal2" \
+               "$PDK_ROOT/ihp-sg13cmos5l/tech/ihp-sg13cmos5l.klayout.xml" \
+               "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout" 2>/dev/null
+          # Record the (layer, datatype) for both metals in tt-spec.md and only then
+          # trust the 13/68, 13/69 gate as a PDN-regression tripwire.
+
           echo "🚀 Native macro hardening..."
 
           # Execute make exactly once and record the numeric status code
