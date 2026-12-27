@@ -121,6 +121,7 @@ jobs:
           pdk: ${{ steps.pins.outputs.PDK_NAME }}
 
   pdk-drift-check:
+    needs: gds
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repo
