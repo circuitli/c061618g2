@@ -239,8 +239,8 @@ formal/techmap/dlygate4sd3_formal.sv              techmap/dlygate4sd3_formal.sv
 formal/techmap/aoi21_1_formal.sv                  techmap/aoi21_1_formal.sv
 formal/techmap/aoi211_1_formal.sv                 techmap/aoi211_1_formal.sv
 formal/techmap/oai211_1_formal.sv                 techmap/oai211_1_formal.sv
-formal/cell/safe_async_mux_formal.sv              ../deps/tt/cell/safe_async_mux_formal.sv
-formal/cell/async_latch_cell_formal.sv            ../deps/tt/cell/async_latch_cell_formal.sv
+formal/cell/safe_async_mux_formal.sv              ../deps/tt/formal/cell/safe_async_mux_formal.sv
+formal/cell/async_latch_cell_formal.sv            ../deps/tt/formal/cell/async_latch_cell_formal.sv
 formal/defs/c061618g2_defs_formal.sv                    defs/c061618g2_defs_formal.sv
 formal/core/c061618g2_core_formal.sv                    core/c061618g2_core_formal.sv
 formal/module/async_glitch_filter_formal.sv       module/async_glitch_filter_formal.sv
