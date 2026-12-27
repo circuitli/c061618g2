@@ -213,13 +213,13 @@ check
 [files]
 # Target Destination Path              # Local Source Repository Path
 #stdcell_clean.v                 
-src/techmap/and2_1.v                      ../src/techmap/and2_1.v
-src/techmap/inv_1.v                       ../src/techmap/inv_1.v
-src/techmap/buf_4.v                       ../src/techmap/buf_4.v
-src/techmap/dlygate4sd3.v                 ../src/techmap/dlygate4sd3.v
-src/techmap/aoi21_1.v                     ../src/techmap/aoi21_1.v
-src/techmap/aoi211_1.v                    ../src/techmap/aoi211_1.v
-src/techmap/oai211_1.v                    ../src/techmap/oai211_1.v
+src/techmap/and2_1.v                      ../deps/tt/src/techmap/and2_1.v
+src/techmap/inv_1.v                       ../deps/tt/src/techmap/inv_1.v
+src/techmap/buf_4.v                       ../deps/tt/src/techmap/buf_4.v
+src/techmap/dlygate4sd3.v                 ../deps/tt/src/techmap/dlygate4sd3.v
+src/techmap/aoi21_1.v                     ../deps/tt/src/techmap/aoi21_1.v
+src/techmap/aoi211_1.v                    ../deps/tt/src/techmap/aoi211_1.v
+src/techmap/oai211_1.v                    ../deps/tt/src/techmap/oai211_1.v
 src/cell/async_latch_cell.v               ../deps/tt/src/cell/async_latch_cell.v
 src/cell/safe_async_mux.sv                ../deps/tt/src/cell/safe_async_mux.sv
 src/defs/c061618g2_defs.sv                   ../src/defs/c061618g2_defs.sv
@@ -232,13 +232,13 @@ src/module/c061618g2.sv                          ../src/module/c061618g2.sv
 src/project.sv                                   ../src/project.sv
 #lib/cells_formal.sv                               lib/cells_formal.sv
 #formal/lib/cells_formal.sv                        lib/cells_formal.sv
-formal/techmap/and2_1_formal.sv                   techmap/and2_1_formal.sv 
-formal/techmap/inv_1_formal.sv                    techmap/inv_1_formal.sv 
-formal/techmap/buf_4_formal.sv                    techmap/buf_4_formal.sv
-formal/techmap/dlygate4sd3_formal.sv              techmap/dlygate4sd3_formal.sv
-formal/techmap/aoi21_1_formal.sv                  techmap/aoi21_1_formal.sv
-formal/techmap/aoi211_1_formal.sv                 techmap/aoi211_1_formal.sv
-formal/techmap/oai211_1_formal.sv                 techmap/oai211_1_formal.sv
+formal/techmap/and2_1_formal.sv                   ../deps/tt/formal/techmap/and2_1_formal.sv 
+formal/techmap/inv_1_formal.sv                    ../deps/tt/formal/techmap/inv_1_formal.sv 
+formal/techmap/buf_4_formal.sv                    ../deps/tt/formal/techmap/buf_4_formal.sv
+formal/techmap/dlygate4sd3_formal.sv              ../deps/tt/formal/techmap/dlygate4sd3_formal.sv
+formal/techmap/aoi21_1_formal.sv                  ../deps/tt/formal/techmap/aoi21_1_formal.sv
+formal/techmap/aoi211_1_formal.sv                 ../deps/tt/formal/techmap/aoi211_1_formal.sv
+formal/techmap/oai211_1_formal.sv                 ../deps/tt/formal/techmap/oai211_1_formal.sv
 formal/cell/safe_async_mux_formal.sv              ../deps/tt/formal/cell/safe_async_mux_formal.sv
 formal/cell/async_latch_cell_formal.sv            ../deps/tt/formal/cell/async_latch_cell_formal.sv
 formal/defs/c061618g2_defs_formal.sv                    defs/c061618g2_defs_formal.sv
