@@ -40,6 +40,7 @@ jobs:
     outputs:
       shuttle: ${{ steps.pins.outputs.SHUTTLE }}
       pdk_name: ${{ steps.pins.outputs.PDK_NAME }}
+      pdk_sha: ${{ steps.pins.outputs.PDK_SHA }}
     steps:
       - name: checkout repo
         uses: actions/checkout@v6
@@ -191,7 +192,7 @@ jobs:
           BUNDLED_SHA: ${{ steps.pdksha.outputs.sha }}
         run: |
           set -euo pipefail
-          PINNED=$(tr -d '[:space:]' < pdk.sha)
+          PINNED=${{ needs.gds.outputs.pdk_sha }}
           if [ "$PINNED" != "$BUNDLED_SHA" ]; then
             echo "::error::PDK drift: pdk.sha (${PINNED}) != IHP-Open-PDK submodule pin in the tt template (${BUNDLED_SHA})."
             exit 1
