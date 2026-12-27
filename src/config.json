@@ -19,6 +19,10 @@
   "_RUN_LINTER": false,
   "LINTER_INCLUDE_PDK_MODELS": 1,
 
+  "VERILOG_INCLUDE_DIRS": [
+    "dir::../deps/tt"
+  ],
+
   "FALLBACK_SDC": "src/mmu_constraints.sdc",
 
   "// -------------------------------------------------------------------------": "",
