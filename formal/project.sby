@@ -224,10 +224,10 @@ src/cell/async_latch_cell.v               ../deps/tt/src/cell/async_latch_cell.v
 src/cell/safe_async_mux.sv                ../deps/tt/src/cell/safe_async_mux.sv
 src/defs/c061618g2_defs.sv                   ../src/defs/c061618g2_defs.sv
 src/core/c061618g2_core.sv                   ../src/core/c061618g2_core.sv
-src/module/async_glitch_filter.sv            ../src/module/async_glitch_filter.sv
-src/module/async_glitch_filter_bank.sv       ../src/module/async_glitch_filter_bank.sv
-src/module/mueller_inertial_delay_filter.v       ../src/module/mueller_inertial_delay_filter.v
-src/module/mueller_inertial_delay_filter_bank.sv ../src/module/mueller_inertial_delay_filter_bank.sv
+src/module/async_glitch_filter.sv                ../deps/tt/src/module/async_glitch_filter.sv
+src/module/async_glitch_filter_bank.sv           ../deps/tt/src/module/async_glitch_filter_bank.sv
+src/module/mueller_inertial_delay_filter.v       ../deps/tt/src/module/mueller_inertial_delay_filter.v
+src/module/mueller_inertial_delay_filter_bank.sv ../deps/tt/src/module/mueller_inertial_delay_filter_bank.sv
 src/module/c061618g2.sv                          ../src/module/c061618g2.sv
 src/project.sv                                   ../src/project.sv
 #lib/cells_formal.sv                               lib/cells_formal.sv
@@ -243,8 +243,8 @@ formal/cell/safe_async_mux_formal.sv              ../deps/tt/formal/cell/safe_as
 formal/cell/async_latch_cell_formal.sv            ../deps/tt/formal/cell/async_latch_cell_formal.sv
 formal/defs/c061618g2_defs_formal.sv                    defs/c061618g2_defs_formal.sv
 formal/core/c061618g2_core_formal.sv                    core/c061618g2_core_formal.sv
-formal/module/async_glitch_filter_formal.sv       module/async_glitch_filter_formal.sv
-formal/module/async_glitch_filter_bank_formal.sv  module/async_glitch_filter_bank_formal.sv
-formal/module/mueller_inertial_delay_filter_formal.sv       module/mueller_inertial_delay_filter_formal.sv
-formal/module/mueller_inertial_delay_filter_bank_formal.sv  module/mueller_inertial_delay_filter_bank_formal.sv
+formal/module/async_glitch_filter_formal.sv                 ../deps/tt/formal/module/async_glitch_filter_formal.sv
+formal/module/async_glitch_filter_bank_formal.sv            ../deps/tt/formal/module/async_glitch_filter_bank_formal.sv
+formal/module/mueller_inertial_delay_filter_formal.sv       ../deps/tt/formal/module/mueller_inertial_delay_filter_formal.sv
+formal/module/mueller_inertial_delay_filter_bank_formal.sv  ../deps/tt/formal/module/mueller_inertial_delay_filter_bank_formal.sv
 formal/module/c061618g2_formal.sv                           module/c061618g2_formal.sv
