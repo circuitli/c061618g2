@@ -46,7 +46,7 @@ verilog_defaults -add -I.
 # This forces Yosys to see real internal assign structures, 
 # completely removing the "is a blackbox/whitebox module" compilation error.
 # -------------------------------------------------------------------------
-read -sv -formal lib/cells_formal.sv
+#read -sv -formal lib/cells_formal.sv
 
 # =============================================================================
 # DYNAMIC PYTHON ENVIRONMENT PARSER (100% EXECUTABLE)
@@ -230,8 +230,8 @@ src/module/mueller_inertial_delay_filter.v       ../src/module/mueller_inertial_
 src/module/mueller_inertial_delay_filter_bank.sv ../src/module/mueller_inertial_delay_filter_bank.sv
 src/module/c061618g2.sv                          ../src/module/c061618g2.sv
 src/project.sv                                   ../src/project.sv
-lib/cells_formal.sv                               lib/cells_formal.sv
-formal/lib/cells_formal.sv                        lib/cells_formal.sv
+#lib/cells_formal.sv                               lib/cells_formal.sv
+#formal/lib/cells_formal.sv                        lib/cells_formal.sv
 formal/techmap/and2_1_formal.sv                   techmap/and2_1_formal.sv 
 formal/techmap/inv_1_formal.sv                    techmap/inv_1_formal.sv 
 formal/techmap/buf_4_formal.sv                    techmap/buf_4_formal.sv
