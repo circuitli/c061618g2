@@ -6,6 +6,8 @@ SIM ?= icarus
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = project.sv
+SUBPROJECT_ROOT = $(abspath $(PWD)/../deps/tt)
+VERILOG_INCLUDE_DIRS += $(SUBPROJECT_ROOT)
 
 # PDK family: ihp-sg13cmos5l -> cell prefix sg13cmos5l
 PDK ?= ihp-sg13cmos5l
