@@ -7,3 +7,7 @@
 [submodule "deps/tt"]
 	path = deps/tt
 	url = https://github.com/circuitli/tt
+[submodule "deps/ttihp27a"]
+	path = deps/ttihp27a
+	url = https://github.com/circuitli/ttihp27a
+	branch = main
