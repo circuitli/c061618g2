@@ -175,10 +175,30 @@ module c061618g2 (
 
 endmodule
 
-module tt_um_c061618g2_bypass (input wire [7:0] ui_in, output wire [7:0] uo_out, input wire [7:0] uio_in, output wire [7:0] uio_out, output wire [7:0] uio_oe, input wire ena, clk, rst_n);
-    // This passes the IO signals direct    
-    (* dont_touch = "true" *)
-    c061618g2 actual_design (.*); 
+module tt_um_c061618g2_bypass (
+    input  wire [7:0] ui_in,    // Dedicated hardware inputs
+    output wire [7:0] uo_out,   // Dedicated hardware outputs
+    input  wire [7:0] uio_in,   // Bidirectional bus input network
+    (* keep = "true" *) output wire [7:0] uio_out,  // Bidirectional bus output network
+    (* keep = "true" *) output wire [7:0] uio_oe,   // Safe output enablement bus mapping
+    input  wire [0:0] ena,      // Tiny Tapeout macro block enable signal
+    input  wire [0:0] clk,      // System clock injected for wrapper compliance
+    input  wire [0:0] rst_n     // Active-low system reset
+);
+    // =========================================================================
+    // 2. CORE HIERARCHICAL INSTANTIATION
+    // =========================================================================
+    (* keep_hierarchy = "TRUE" *) 
+    c061618g2 actual_design (
+        .clk     (clk),
+        .rst_n   (rst_n),
+        .ui_in   (ui_in),
+        .uo_out  (uo_out),
+        .uio_in  (uio_in),
+        .uio_out (uio_out),
+        .uio_oe  (uio_oe),
+        .ena     (ena)
+    );
 endmodule
 
 `default_nettype wire
